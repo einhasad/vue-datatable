@@ -48,6 +48,17 @@ function elasticSource(): Source {
   return { provider, respond, rows: esResponse }
 }
 
+function mountWithErrorSlot(provider: DataProvider<Doc>) {
+  return mount(Grid as never, {
+    props: { dataProvider: provider, columns },
+    slots: { error: ({ error }: { error: Error }) => h('p', { class: 'failure' }, error.message) }
+  })
+}
+
+function rowNames(wrapper: ReturnType<typeof mountWithErrorSlot>): string[] {
+  return wrapper.findAll('tbody tr.grid-row').map(row => row.text())
+}
+
 describe.each([
   ['CallbackDataProvider', callbackSource],
   ['ElasticSearchDataProvider', elasticSource]
@@ -124,10 +135,7 @@ describe.each([
   it('feeds the Grid #error slot for a load the Grid did not start', async () => {
     const { provider, respond, rows } = createSource()
     respond.mockResolvedValueOnce(rows([alice])).mockRejectedValueOnce(new Error('refresh failed'))
-    const wrapper = mount(Grid as never, {
-      props: { dataProvider: provider, columns },
-      slots: { error: ({ error }: { error: Error }) => h('p', { class: 'failure' }, error.message) }
-    })
+    const wrapper = mountWithErrorSlot(provider)
     await flushPromises()
     expect(wrapper.find('.failure').exists()).toBe(false)
 
@@ -135,5 +143,46 @@ describe.each([
     await flushPromises()
 
     expect(wrapper.find('[data-qa="grid-error"] .failure').text()).toBe('refresh failed')
+  })
+
+  it('a successful silent refresh clears #error', async () => {
+    const { provider, respond, rows } = createSource()
+    respond.mockRejectedValueOnce(new Error('first load failed')).mockResolvedValueOnce(rows([alice]))
+    const wrapper = mountWithErrorSlot(provider)
+    await flushPromises()
+    expect(wrapper.find('[data-qa="grid-error"] .failure').text()).toBe('first load failed')
+
+    await provider.refresh({ silent: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual(['Alice'])
+  })
+
+  it('keeps #error when the silent refresh after a failed Grid load fails too', async () => {
+    const { provider, respond } = createSource()
+    respond.mockRejectedValueOnce(new Error('first load failed')).mockRejectedValueOnce(new Error('poll failed'))
+    const wrapper = mountWithErrorSlot(provider)
+    await flushPromises()
+
+    await provider.refresh({ silent: true }).catch(() => {})
+    await flushPromises()
+
+    expect(wrapper.find('[data-qa="grid-error"] .failure').text()).toBe('first load failed')
+  })
+
+  it('does not show the failure of a Grid load that a load of the consumer has replaced', async () => {
+    const { provider, respond, rows } = createSource()
+    const gridLoad = deferred<unknown>()
+    respond.mockReturnValueOnce(gridLoad.promise).mockResolvedValueOnce(rows([alice]))
+    const wrapper = mountWithErrorSlot(provider)
+    await flushPromises()
+
+    await provider.refresh()
+    gridLoad.reject(new Error('replaced load failed'))
+    await flushPromises()
+
+    expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual(['Alice'])
   })
 })

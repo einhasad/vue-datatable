@@ -87,7 +87,7 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     }
   }, { flush: 'sync' })
 
-  const error = computed<Error | null>(() => dataProvider.getError?.() ?? gridLoadError.value)
+  const error = computed<Error | null>(() => (dataProvider.getError ? dataProvider.getError() : gridLoadError.value))
 
   const sortVersion = ref(0)
   const sortState = computed<SortState | null>(() => {

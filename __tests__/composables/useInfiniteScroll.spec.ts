@@ -864,6 +864,27 @@ describe('useInfiniteScroll: inside a Grid', () => {
     expect(rowIds(wrapper)).toEqual(range(1, 10))
   })
 
+  it('a successful silent refresh clears #error of a failed first page', async () => {
+    const loadFn = vi.fn()
+      .mockRejectedValueOnce(new Error('first page failed'))
+      .mockResolvedValueOnce({ items: makeRows(10), pagination: { totalItems: 30 } })
+    const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    const wrapper = mount(Grid as never, {
+      props: { dataProvider: scroll.dataProvider, columns },
+      slots: { error: ({ error }: { error: Error }) => h('p', { class: 'failure' }, error.message) }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-qa="grid-error"] .failure').text()).toBe('first page failed')
+
+    await scroll.dataProvider.refresh({ silent: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+    expect(rowIds(wrapper)).toEqual(range(1, 10))
+    expect(scroll.error.value).toBeNull()
+  })
+
   it('is not interrupted by the next tick of the Grid', async () => {
     const { provider } = offsetServer(30)
     const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })

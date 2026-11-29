@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type VNode } from 'vue'
 import { Grid, CallbackDataProvider } from '../src/index'
-import type { Column, LoadResult } from '../src/index'
+import type { Column, DataProvider, LoadResult } from '../src/index'
 
 interface TestItem {
   id: number
@@ -176,6 +176,91 @@ describe('Grid #error slot', () => {
     providerError.value = null
     await flushPromises()
     expect(wrapper.find('.grid-error').exists()).toBe(false)
+  })
+})
+
+describe('Grid #error slot: a provider without getError()', () => {
+  function withoutGetError(source: CallbackDataProvider<TestItem>): DataProvider<TestItem> {
+    return {
+      load: options => source.load(options),
+      refresh: options => source.refresh(options),
+      isLoading: () => source.isLoading(),
+      getCurrentItems: () => source.getCurrentItems(),
+      setSort: sort => source.setSort(sort),
+      getSort: () => source.getSort(),
+      getStateProvider: key => source.getStateProvider(key),
+      setKeysetPagination: state => source.setKeysetPagination(state),
+      getKeysetPagination: () => source.getKeysetPagination(),
+      setOffsetPagination: state => source.setOffsetPagination(state),
+      getOffsetPagination: () => source.getOffsetPagination(),
+      setRows: rows => source.setRows(rows),
+    }
+  }
+
+  function mountOn(outcomes: Parameters<typeof scriptedProvider>[0]) {
+    const dataProvider = withoutGetError(scriptedProvider(outcomes))
+    return { dataProvider, wrapper: mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot }) }
+  }
+
+  it('shows the failure of a load the Grid started and removes it after a retry that succeeds', async () => {
+    const { wrapper } = mountOn([new Error('boom'), [{ id: 1, name: 'Alice' }]])
+    await flushPromises()
+    expect(wrapper.find('.my-error__text').text()).toBe('boom')
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
+  })
+
+  it('wraps a rejection that is not an Error', async () => {
+    const { wrapper } = mountOn(['plain failure'])
+    await flushPromises()
+
+    expect(wrapper.find('.my-error__text').text()).toBe('plain failure')
+  })
+
+  it('removes the error when a load the consumer started has finished', async () => {
+    const { wrapper, dataProvider } = mountOn([new Error('boom'), [{ id: 1, name: 'Alice' }]])
+    await flushPromises()
+    expect(wrapper.find('.grid-error').exists()).toBe(true)
+
+    await dataProvider.refresh()
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
+  })
+
+  it('does not show the failure of a load the Grid did not start', async () => {
+    const { wrapper, dataProvider } = mountOn([[{ id: 1, name: 'Alice' }], new Error('reload failed')])
+    await flushPromises()
+
+    await dataProvider.refresh().catch(() => {})
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
+  })
+
+  it('ignores the failure of a load that a newer load of the Grid has replaced', async () => {
+    const settle: Array<{ resolve: (result: LoadResult<TestItem>) => void; reject: (error: Error) => void }> = []
+    const dataProvider = withoutGetError(new CallbackDataProvider<TestItem>({
+      loadFn: () => new Promise<LoadResult<TestItem>>((resolve, reject) => { settle.push({ resolve, reject }) }),
+    }))
+    const wrapper = mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot })
+    await flushPromises()
+    await wrapper.get('button.grid-sort-link').trigger('click')
+    await flushPromises()
+
+    settle[1].resolve({ items: [{ id: 1, name: 'Alice' }] })
+    await flushPromises()
+    settle[0].reject(new Error('stale'))
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
   })
 })
 
