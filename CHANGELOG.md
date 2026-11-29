@@ -18,6 +18,10 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - `QueryParamsStateProvider` returns every value of a repeated query param (`?search-status=a&search-status=b` gives `['a', 'b']`), also when it re-reads the URL after a route change; before it kept only the first. If you repaired this by reading `router.currentRoute.value.query` yourself, remove that code.
   - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
 
+### Fixed
+- `useFilterField` accepts `filterName` as a string, ref or getter and follows it. Before, the name was read once at setup, so a filter cell reused for another column kept writing the old filter.
+- `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
+
 ### Added
 - Multi-value filters: `InMemoryStateProvider`, `QueryParamsStateProvider` (repeated query param), `HashStateProvider` (repeated hash pair) and `LocalStorageStateProvider` (JSON array) store, persist and restore `string[]` filter values. `ArrayDataProvider` matches such a filter when any of its values matches. The built-in text and select filter inputs show the first value.
 - `useFilterField({ multiple: true })` works on `string[]` values (`currentValue`, `localValue`, `setFilter`, `defaultValue`); types `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn` and `FilterValue` are exported.

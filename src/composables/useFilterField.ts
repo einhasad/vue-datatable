@@ -1,10 +1,10 @@
-import { ref, watch, computed, type Ref, type WritableComputedRef } from 'vue'
+import { ref, watch, computed, toValue, type MaybeRefOrGetter, type Ref, type WritableComputedRef } from 'vue'
 import type { FilterValue, StateProvider } from '../state/StateProvider'
 import { firstFilterValue } from '../state/stateCore'
 
 interface FilterFieldOptions {
   stateProvider: StateProvider
-  filterName: string
+  filterName: MaybeRefOrGetter<string>
   /** true (default): localValue edits reach stateProvider only on commit() (blur/enter). false: every localValue edit is committed. */
   lazy?: boolean
 }
@@ -59,31 +59,32 @@ function createFilterField<V extends FilterValue>(
   options: FilterFieldOptions & { defaultValue?: V },
   shape: ValueShape<V>,
 ): FilterField<V> {
-  const { stateProvider, filterName, defaultValue, lazy = true } = options
-  const stored = stateProvider.getFilter(filterName)
+  const { stateProvider, defaultValue, lazy = true } = options
+  const filterName = (): string => toValue(options.filterName)
+  const stored = stateProvider.getFilter(filterName())
   const initialDefault = stored === null && defaultValue?.length ? defaultValue : null
 
   const currentValue = ref(initialDefault ?? shape.read(stored)) as Ref<V>
 
   if (initialDefault !== null) {
-    stateProvider.setFilter(filterName, initialDefault)
+    stateProvider.setFilter(filterName(), initialDefault)
   }
 
   watch(
-    () => stateProvider.getFilter(filterName),
-    (newVal) => {
-      currentValue.value = shape.read(newVal)
+    () => ({ name: filterName(), stored: stateProvider.getFilter(filterName()) }),
+    (current) => {
+      currentValue.value = shape.read(current.stored)
     }
   )
 
   function setFilter(value: V): void {
     currentValue.value = value
-    stateProvider.setFilter(filterName, value)
+    stateProvider.setFilter(filterName(), value)
   }
 
   function clearFilter(): void {
     currentValue.value = shape.empty()
-    stateProvider.clearFilter(filterName)
+    stateProvider.clearFilter(filterName())
   }
 
   const localValue = computed({
@@ -96,9 +97,9 @@ function createFilterField<V extends FilterValue>(
 
   function commit(): void {
     if (shape.isBlank(currentValue.value)) {
-      stateProvider.clearFilter(filterName)
+      stateProvider.clearFilter(filterName())
     } else {
-      stateProvider.setFilter(filterName, currentValue.value)
+      stateProvider.setFilter(filterName(), currentValue.value)
     }
   }
 

@@ -1,8 +1,8 @@
 <template>
   <tr class="grid-search-row">
     <td
-      v-for="(column, colIndex) in visibleColumns"
-      :key="column.key || column.sort || colIndex"
+      v-for="{ column, key } in searchCells"
+      :key="key"
       class="grid-search-cell"
     >
       <div
@@ -81,6 +81,17 @@ const emit = defineEmits<{
 
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))
+})
+
+const searchCells = computed(() => {
+  const occurrences = new Map<string, number>()
+  return visibleColumns.value.map((column, colIndex) => {
+    if (!column.filter) return { column, key: `column-${colIndex}` }
+    const name = getFilterKey(column)
+    const occurrence = occurrences.get(name) ?? 0
+    occurrences.set(name, occurrence + 1)
+    return { column, key: `filter-${name}-${occurrence}` }
+  })
 })
 
 function getFilterKey(column: Column<T>): string {

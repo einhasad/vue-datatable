@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, ref, type Ref } from 'vue'
 import { InMemoryStateProvider } from '../../src/state/InMemoryStateProvider'
 import { useFilterField } from '../../src/composables/useFilterField'
 
@@ -125,6 +125,58 @@ describe('useFilterField', () => {
       stateProvider.setFilter('status', ['a', 'b'])
       await nextTick()
       expect(field.currentValue.value).toEqual(['a', 'b'])
+    })
+  })
+
+  describe('reactive filter name', () => {
+    it.each([
+      ['a ref', (name: Ref<string>) => name],
+      ['a getter', (name: Ref<string>) => () => name.value],
+    ])('follows %s: reads and writes the filter it currently names', async (_label, source) => {
+      stateProvider.setFilter('name', 'alice')
+      stateProvider.setFilter('email', 'bob@test.com')
+      const name = ref('name')
+      const field = useFilterField({ stateProvider, filterName: source(name) })
+      expect(field.currentValue.value).toBe('alice')
+
+      name.value = 'email'
+      await nextTick()
+      expect(field.currentValue.value).toBe('bob@test.com')
+
+      field.setFilter('carol@test.com')
+      expect(stateProvider.getFilter('email')).toBe('carol@test.com')
+      expect(stateProvider.getFilter('name')).toBe('alice')
+
+      field.localValue.value = 'dave@test.com'
+      field.commit()
+      expect(stateProvider.getFilter('email')).toBe('dave@test.com')
+
+      field.clearFilter()
+      expect(stateProvider.getFilter('email')).toBeNull()
+      expect(stateProvider.getFilter('name')).toBe('alice')
+    })
+
+    it('writes to the new filter even before the name change has flushed', () => {
+      const name = ref('name')
+      const field = useFilterField({ stateProvider, filterName: name })
+
+      name.value = 'email'
+      field.setFilter('x@test.com')
+
+      expect(stateProvider.getFilter('email')).toBe('x@test.com')
+      expect(stateProvider.getFilter('name')).toBeNull()
+    })
+
+    it('follows state changes of the new filter after the name changed', async () => {
+      const name = ref('name')
+      const field = useFilterField({ stateProvider, filterName: name })
+      name.value = 'email'
+      await nextTick()
+
+      stateProvider.setFilter('email', 'late@test.com')
+      await nextTick()
+
+      expect(field.currentValue.value).toBe('late@test.com')
     })
   })
 
