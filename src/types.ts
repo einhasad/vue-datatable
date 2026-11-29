@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { StateProvider } from './state/StateProvider'
+import type { FilterValue, StateProvider } from './state/StateProvider'
 
 /**
  * Extract props type from a Vue component.
@@ -64,9 +64,10 @@ export interface DataProviderConfig {
 export type SortOrder =  'asc' | 'desc' | null;
 
 export interface LoadOptions {
-  searchParams?: Record<string, string>
+  searchParams?: Record<string, FilterValue>
   sortField?: string
   sortOrder: SortOrder
+  params?: Record<string, unknown>
 }
 
 /**
@@ -75,6 +76,16 @@ export interface LoadOptions {
 export interface LoadResult<T = unknown> {
   items: T[]
   pagination?: Partial<PaginationInfo>
+  /** Where the next keyset page starts. `CallbackDataProvider` stores it as its keyset state. */
+  keyset?: KeysetPosition
+}
+
+/**
+ * Position after a loaded keyset page: the cursor of the next page and whether there is one.
+ */
+export interface KeysetPosition {
+  cursor: unknown[] | null
+  hasNextPage: boolean
 }
 
 /**
@@ -114,14 +125,34 @@ export interface OffsetPaginationState {
   totalPages?: number
 }
 
+export interface RefreshOptions {
+  /**
+   * Reload in the background: the rows stay, `isLoading()` stays false and a failure is not
+   * recorded as the provider's error. The result is dropped when a newer load has started meanwhile.
+   */
+  silent?: boolean
+}
+
 export interface DataProvider<T = unknown> {
   load(options?: LoadOptions): Promise<LoadResult<T>>
-  refresh(): Promise<LoadResult<T>>
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>>
   isLoading(): boolean
   getCurrentItems(): T[]
   setSort(sort: SortState): void
   getSort(): SortState|null
-  getStateProvider(key: string): StateProvider|null
+  getStateProvider(key?: string): StateProvider
+  getError?(): Error | null
+  /**
+   * Optional: appends the next page to the current items. When a provider has it, `loadMore` of the
+   * Grid's `#pagination` slot calls it instead of `refresh()` or the next page number.
+   * Rejects when the page fails.
+   */
+  loadMore?(): Promise<void>
+  /**
+   * Optional: repeats the load that failed last and does nothing when none has. When a provider has it,
+   * `retry` of the Grid's `#error` slot calls it instead of `refresh()`. Rejects when the load fails again.
+   */
+  retry?(): Promise<void>
 
   // --- Keyset (cursor) pagination ---
   /** Set keyset pagination cursor + pageSize. Throws if provider doesn't support it. */
@@ -152,7 +183,8 @@ export interface Column<T = any> {
   key?: string
   label?: string | ((models: T[]) => string)
   labelComponent?: ComponentOptions
-  value?: (model: T, key: number) => string | number | boolean | null | undefined
+  /** `index`: position among the rows the table shows now, from 0. Starts again on every page, expanded child rows count. */
+  value?: (model: T, index: number) => string | number | boolean | null | undefined
   show?: (model: T) => boolean
   showColumn?: boolean | (() => boolean)
   /**
@@ -160,8 +192,9 @@ export interface Column<T = any> {
    * The third arg `rowContext` is optional and only present when row-state features are active.
    * Existing two-arg implementations continue to work unchanged.
    */
-  component?: (model: T, key: number, rowContext?: RowContext) => ComponentOptions
+  component?: (model: T, index: number, rowContext?: RowContext) => ComponentOptions
   footer?: (models: T[]) => string
+  footerComponent?: (models: T[]) => ComponentOptions | null
   footerOptions?: (models: T[]) => Record<string, unknown>
   action?: (model: T) => void
   sort?: string
@@ -184,6 +217,13 @@ export interface Filter {
   type?: string
   [key: string]: unknown
 }
+
+export interface FilterComponentProps {
+  filter: Filter
+  stateProvider: StateProvider
+}
+
+export type FilterComponents = Record<string, Component>
 
 /**
  * Row options result (classes, styles, attributes)

@@ -311,6 +311,28 @@ describe('ArrayDataProvider', () => {
     })
   })
 
+  describe('multi-value filters', () => {
+    it('matches an item when any value of an array filter matches', async () => {
+      const stateProvider = new InMemoryStateProvider()
+      const provider = new ArrayDataProvider<Person>({ items: people(12), stateProvider })
+      stateProvider.setFilter('name', ['person 3', 'Person 7'])
+
+      const result = await provider.load()
+
+      expect(result.items.map(item => item.id)).toEqual([3, 7])
+    })
+
+    it('ignores empty entries of an array filter', async () => {
+      const stateProvider = new InMemoryStateProvider()
+      const provider = new ArrayDataProvider<Person>({ items: people(12), stateProvider })
+      stateProvider.setFilter('role', ['admin', ''])
+
+      const result = await provider.load()
+
+      expect(result.items.map(item => item.id)).toEqual([1, 5, 9])
+    })
+  })
+
   describe('pagination totals', () => {
     it('count only the items that match the filters', async () => {
       const stateProvider = new InMemoryStateProvider()

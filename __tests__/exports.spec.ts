@@ -24,6 +24,10 @@ const runtimeExports = [
   'getCellOptions',
   'getCellValue',
   'getColumnLabel',
+  'getFooterComponent',
+  'getColumnKey',
+  'useRowSelection',
+  'selectionColumn',
   'getFooterContent',
   'getFooterOptions',
   'getRowOptions',
@@ -34,9 +38,11 @@ const runtimeExports = [
   'rowStateInjectionKey',
   'shouldShowCell',
   'shouldShowColumn',
+  'toQueryParams',
   'useFilterField',
   'useGridDataProvider',
   'useGridState',
+  'useInfiniteScroll',
   'useRowState'
 ]
 

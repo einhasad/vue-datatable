@@ -88,11 +88,11 @@ describe('QueryParamsStateProvider', () => {
     expect(provider.getFilter('name')).toBe('Alice')
   })
 
-  it('should handle array query param values', () => {
+  it('should keep every value of an array query param', () => {
     router = createMockRouter({ 'search-name': ['Alice', 'Bob'] })
     provider = new QueryParamsStateProvider({ router })
 
-    expect(provider.getFilter('name')).toBe('Alice')
+    expect(provider.getFilter('name')).toEqual(['Alice', 'Bob'])
   })
 
   it('should skip empty array values when reading filters', () => {

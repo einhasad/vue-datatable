@@ -346,25 +346,37 @@
                 <td><code>showLoader</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Shows the built-in loader row (or the <code>#loader</code> slot) while a load is running.</td>
+                <td>Shows the built-in loader row (or the <code>#loader</code> slot) while a load is running; in overlay mode, the overlay.</td>
+              </tr>
+              <tr>
+                <td><code>loaderMode</code></td>
+                <td><code>'replace' | 'overlay'</code></td>
+                <td><code>'replace'</code></td>
+                <td><code>'replace'</code> swaps the rows for the loader row on every load. <code>'overlay'</code> keeps rows and footer on screen under an overlay. See <a href="#loading-states">Loading States</a>.</td>
               </tr>
               <tr>
                 <td><code>showFooter</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Renders the column footer row (<code>&lt;tfoot&gt;</code>) when at least one visible column defines <code>footer</code>. Set <code>false</code> to hide it.</td>
+                <td>Renders the column footer row (<code>&lt;tfoot&gt;</code>) when at least one visible column defines <code>footer</code> or <code>footerComponent</code>. Set <code>false</code> to hide it.</td>
               </tr>
               <tr>
                 <td><code>emptyText</code></td>
                 <td><code>string</code></td>
                 <td><code>'No results found'</code></td>
-                <td>Default empty-state text. Override the whole UI with the <code>#empty</code> slot.</td>
+                <td>Default empty-state text. Override the whole UI with the <code>#empty</code> slot. It shows only after the first load has finished; the grid root then carries <code>data-loaded="true"</code>.</td>
+              </tr>
+              <tr>
+                <td><code>loadingText</code></td>
+                <td><code>string</code></td>
+                <td><code>'Loading...'</code></td>
+                <td>Text of the default loader and overlay label, and what a screen reader hears when a load starts, also with your own <code>#loader</code> or <code>#overlay</code>.</td>
               </tr>
               <tr>
                 <td><code>autoLoad</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Loads data on mount. Set <code>false</code> to load lazily.</td>
+                <td>Loads data once, when the Grid has mounted; filters, sort and page that slot children wrote to the state provider until then are part of that load. Set <code>false</code> to load lazily.</td>
               </tr>
               <tr>
                 <td><code>rowKeyField</code></td>
@@ -385,10 +397,28 @@
                 <td>Where a row's nested child rows live: a field name or an accessor. Used by the expandable tree.</td>
               </tr>
               <tr>
+                <td><code>isExpandable</code></td>
+                <td><code>(item: T, depth: number) =&gt; boolean</code></td>
+                <td>every row</td>
+                <td>Which rows can be expanded. A rejected row gets a hidden spacer instead of the chevron and counts as collapsed.</td>
+              </tr>
+              <tr>
                 <td><code>rowStateProvider</code></td>
                 <td><code>RowStateProvider</code></td>
                 <td>new <code>InMemoryRowStateProvider</code> per Grid</td>
                 <td>Store for per-row flags such as <code>expanded</code> and <code>selected</code>. Pass your own to share or persist them.</td>
+              </tr>
+              <tr>
+                <td><code>filterComponents</code></td>
+                <td><code>Record&lt;string, Component&gt;</code></td>
+                <td>—</td>
+                <td>Your own inputs for the filter row, keyed by <code>column.filter.type</code>. Each receives <code>filter</code> and <code>stateProvider</code>. See <a href="#filter-components">Filter Components</a>.</td>
+              </tr>
+              <tr>
+                <td><code>rowDataQa</code></td>
+                <td><code>'index' | 'key'</code></td>
+                <td><code>'index'</code></td>
+                <td>Test hook of a row: <code>data-qa="row-&lt;position&gt;"</code> or, with <code>'key'</code>, <code>data-qa="row-&lt;rowKey&gt;"</code> (<code>row-index-&lt;position&gt;</code> for a row without a key). Cells carry <code>data-column-key</code>, sort buttons <code>data-qa="sort-&lt;field&gt;"</code>.</td>
               </tr>
             </tbody>
           </table>
@@ -424,7 +454,7 @@
               </tr>
               <tr>
                 <td><code>#table</code></td>
-                <td><code>{ items, loading, columns, rowOptions, onRowClick, onSort, sortState }</code></td>
+                <td><code>{ items, loading, loaded, columns, rowOptions, onRowClick, onSort, sortState }</code></td>
                 <td>Replace the entire table renderer. Use this when you want to swap to <code>&lt;a-table&gt;</code>, <code>&lt;el-table&gt;</code>, or your own markup.</td>
               </tr>
               <tr>
@@ -445,12 +475,22 @@
               <tr>
                 <td><code>#empty</code></td>
                 <td>—</td>
-                <td>Empty-state UI when there are no items.</td>
+                <td>Empty-state UI when there are no items. Not rendered before the first load has finished.</td>
               </tr>
               <tr>
                 <td><code>#loader</code></td>
                 <td>—</td>
-                <td>Custom loader UI shown while loading when <code>showLoader</code> is on.</td>
+                <td>Custom loader UI shown while loading when <code>showLoader</code> is on. What is announced stays <code>loadingText</code>.</td>
+              </tr>
+              <tr>
+                <td><code>#error</code></td>
+                <td><code>{ error, retry }</code></td>
+                <td>Shown above the table in a <code>role="alert"</code> container while the last load has failed; the container has no role when your content has a live region of its own (<code>role="alert"</code>, <code>role="status"</code>, <code>aria-live</code>). <code>retry()</code> reloads. See <a href="#error-state">Load Errors</a>.</td>
+              </tr>
+              <tr>
+                <td><code>#overlay</code></td>
+                <td><code>{ loading }</code></td>
+                <td>Content of the overlay in <code>loader-mode="overlay"</code>. <code>loading</code> is true while a reload keeps the rows on screen.</td>
               </tr>
               <tr>
                 <td><code>#expandedRow</code></td>
@@ -459,8 +499,8 @@
               </tr>
               <tr>
                 <td><code>#pagination</code></td>
-                <td><code>{ pagination, setPage }</code></td>
-                <td>Pagination renderer, shown when the provider has page (offset) pagination. Pair with the lib's <code>&lt;PagePagination&gt;</code> or your own.</td>
+                <td><code>{ pagination, setPage, keyset, hasMore, loadMore, loading }</code></td>
+                <td>Pagination renderer, shown when the provider has page (offset) or cursor (keyset) pagination. Pair <code>pagination</code> and <code>setPage</code> with the lib's <code>&lt;PagePagination&gt;</code>, or <code>hasMore</code>, <code>loadMore</code> and <code>loading</code> with a "load more" button.</td>
               </tr>
             </tbody>
           </table>
@@ -554,7 +594,7 @@
               <tr>
                 <td><code>value</code></td>
                 <td><code>(model: T, index: number) =&gt; string | number | boolean | null | undefined</code></td>
-                <td>Cell text; <code>null</code> and <code>undefined</code> render empty. Without it the <code>key</code> field is shown (dates as ISO strings).</td>
+                <td>Cell text; <code>null</code> and <code>undefined</code> render empty. Without it the <code>key</code> field is shown (dates as ISO strings). <code>index</code> is the position among the rows on screen, from 0: it starts again on every page and counts expanded child rows.</td>
               </tr>
               <tr>
                 <td><code>show</code></td>
@@ -569,12 +609,17 @@
               <tr>
                 <td><code>component</code></td>
                 <td><code>(model: T, index: number, rowContext?: RowContext) =&gt; ComponentOptions</code></td>
-                <td>Renders the cell as a component. <code>rowContext</code> gives access to per-row state (expansion, selection).</td>
+                <td>Renders the cell as a component. <code>index</code> is the same position as in <code>value</code>; <code>rowContext</code> gives access to per-row state (expansion, selection).</td>
               </tr>
               <tr>
                 <td><code>footer</code></td>
                 <td><code>(models: T[]) =&gt; string</code></td>
                 <td>Footer cell text for the current items; any column with <code>footer</code> shows the footer row.</td>
+              </tr>
+              <tr>
+                <td><code>footerComponent</code></td>
+                <td><code>(models: T[]) =&gt; ComponentOptions | null</code></td>
+                <td>Footer cell rendered as a component, for example a bold total. Used instead of <code>footer</code> when a column has both; when it returns <code>null</code> the cell shows the <code>footer</code> text.</td>
               </tr>
               <tr>
                 <td><code>footerOptions</code></td>
@@ -599,7 +644,7 @@
               <tr>
                 <td><code>filter</code></td>
                 <td><code>{ name, type?, placeholder?, options? }</code></td>
-                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. The filter row has one cell per visible column.</td>
+                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. Without a <code>type</code> it is a text filter. Any other <code>type</code> renders the component registered for it in <code>filterComponents</code>; an unregistered type gets the text input and a console warning in development. The filter row has one cell per visible column.</td>
               </tr>
               <tr>
                 <td><code>expandToggle</code></td>
@@ -666,7 +711,10 @@ await dataProvider.refresh()</code></pre>
         <p>
           <code>CallbackDataProvider</code> with an async <code>loadFn</code>: a mock server (250 ms latency) does
           search, sort and pagination. The grid sends the sort (column headers), the filters (search box) and the
-          page, and renders the pager from the returned <code>totalItems</code>. Replace the mock with a
+          page. <code>responseAdapter</code> maps the server's <code>{ items, total }</code> envelope to rows and
+          <code>totalItems</code> for the pager, and <code>dedupe: 'tick'</code> sends one request when two identical
+          loads start in the same tick. The line under the search box is <code>toQueryParams(stateProvider)</code>:
+          the filters and the sort as flat request params, here for an export link. Replace the mock with a
           <code>fetch()</code> to your API.
         </p>
         <ExampleFrame
@@ -674,6 +722,30 @@ await dataProvider.refresh()</code></pre>
           :source="httpProviderSource"
         >
           <HttpProviderExample />
+        </ExampleFrame>
+      </section>
+
+      <section
+        id="elasticsearch-provider"
+        class="demo-section"
+      >
+        <h2>Elasticsearch Provider</h2>
+        <p>
+          <code>ElasticSearchDataProvider</code> builds the search request from the grid state. Here an in-browser
+          stand-in answers instead of a cluster. <code>clauses</code> turn the two filters into query clauses,
+          <code>alwaysFilters</code> adds one to every request, and <code>filtersIn: 'query'</code> puts them where
+          they also filter aggregations. The rows are the buckets of a <code>composite</code> aggregation:
+          <code>compositeCursors</code> keeps its cursor in the state provider (see the URL after
+          <strong>Next</strong>), <code>nextCompositePage()</code> and <code>firstCompositePage()</code> move through
+          the pages, and a filter change starts from the first page again. The cursor is a state value like a
+          filter, so leave it out of an export link with <code>toQueryParams(stateProvider, { exclude })</code>.
+          Open <em>Request body</em> to see what is sent.
+        </p>
+        <ExampleFrame
+          file="ElasticsearchExample.vue"
+          :source="elasticsearchSource"
+        >
+          <ElasticsearchExample />
         </ExampleFrame>
       </section>
 
@@ -701,7 +773,7 @@ await dataProvider.refresh()</code></pre>
         <h2>LocalStorage State Provider</h2>
         <p>
           State is persisted to <code>localStorage</code> and survives page refreshes and browser sessions.
-          Sort or filter, then refresh — your preferences are restored automatically.
+          Sort, filter or change the page, then refresh — your preferences are restored automatically.
         </p>
         <div class="ds-callout ds-callout--note">
           <span class="ds-callout__icon">i</span>
@@ -710,7 +782,7 @@ await dataProvider.refresh()</code></pre>
               Persistent preferences
             </div>
             <p class="ds-callout__text">
-              Try sorting or filtering, then refresh the page. Your state will be restored from <code>localStorage</code> key <code>grid-demo-state</code>.
+              Try sorting, filtering or going to another page, then refresh the page. Your state will be restored from <code>localStorage</code> key <code>grid-demo-state</code>.
             </p>
           </div>
         </div>
@@ -729,7 +801,9 @@ await dataProvider.refresh()</code></pre>
         <h2>QueryParams State Provider</h2>
         <p>
           State is stored in URL query parameters with a <code>qp-</code> prefix. Filter or sort and watch
-          the address bar update. Share the URL to bookmark a specific filtered view.
+          the address bar update. Share the URL to bookmark a specific filtered view. A filter that holds
+          several values (<code>setFilter('status', ['active', 'pending'])</code>) is written as a repeated
+          parameter and read back as the whole array.
         </p>
         <div class="ds-callout ds-callout--tip">
           <span class="ds-callout__icon">✓</span>
@@ -823,6 +897,10 @@ await dataProvider.refresh()</code></pre>
         <p>
           Cursor-based pagination with a "Load More" button. Ideal for infinite-scroll interfaces and
           mobile-friendly experiences where numbered pages feel unnatural. 35 products, 8 per load.
+          <code>loadFn</code> returns one page and the next cursor,
+          <code>useInfiniteScroll(provider, { mode: 'keyset', pageSize: 8 })</code> accumulates the pages, and the
+          button lives in the Grid's <code>#pagination</code> slot, which hands it <code>hasMore</code> and
+          <code>loadMore</code>. The rows stay on screen while the next page loads.
         </p>
         <ExampleFrame
           file="CursorPaginationExample.vue"
@@ -838,8 +916,10 @@ await dataProvider.refresh()</code></pre>
       >
         <h2>Infinite Scroll Pagination (10,000 rows)</h2>
         <p>
-          <code>CallbackDataProvider</code> serves a sliding window over 10,000 rows. Search and sort (the select
-          or the column headers) run on the whole dataset and persist in the URL via
+          <code>useInfiniteScroll(provider, { mode: 'offset', pageSize: 50, bufferSize: 100 })</code> accumulates
+          the pages a <code>CallbackDataProvider</code> serves from 10,000 rows and keeps at most 100 of them in
+          the DOM; scrolling back up brings the earlier rows back. Search and sort (the select or the column
+          headers) run on the whole dataset, start the list over and persist in the URL via
           <code>QueryParamsStateProvider</code>. Scroll down to load more — no button needed.
         </p>
         <ExampleFrame
@@ -885,6 +965,28 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="filter-components"
+        class="demo-section"
+      >
+        <h2>Filter Components</h2>
+        <p>
+          The filter row knows <code>text</code> and <code>select</code>. Register your own input for any other
+          <code>filter.type</code> with <code>:filter-components</code>: the component gets the column's
+          <code>filter</code> definition and the <code>stateProvider</code>. Here a checkbox group keeps several
+          values in one filter through <code>useFilterField({ multiple: true })</code>, and the array provider
+          shows the rows that match any of them. Keep the registry a plain object: inside <code>ref({...})</code>
+          Vue makes the components reactive and warns; use <code>shallowRef</code> or <code>markRaw</code> when it
+          has to be reactive.
+        </p>
+        <ExampleFrame
+          file="FilterComponentsExample.vue"
+          :source="filterComponentsSource"
+        >
+          <FilterComponentsExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="custom-columns"
         class="demo-section"
       >
@@ -894,6 +996,7 @@ await dataProvider.refresh()</code></pre>
           progress bars, and formatted text. The <code>component</code> function returns a
           <code>ComponentOptions</code> descriptor; the library handles mounting. Values and <code>content</code>
           render as plain text; for trusted, sanitized HTML pass <code>props: { innerHTML }</code> on a native element.
+          The footer row uses <code>footerComponent</code> the same way to show bold totals.
         </p>
         <ExampleFrame
           file="CustomColumnsExample.vue"
@@ -940,6 +1043,51 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="loading-states"
+        class="demo-section"
+      >
+        <h2>Loading States</h2>
+        <p>
+          By default every load swaps the rows for a loader row. With <code>loader-mode="overlay"</code> a reload
+          keeps the rows on screen and covers them with the <code>#overlay</code> slot, so the table does not
+          change height while you page. The first load, which has no rows to keep, still shows the loader row, and
+          the empty state never appears before that load has finished. "Refresh silently" calls
+          <code>provider.refresh({ silent: true })</code>: no overlay and no busy state, the rows swap when the
+          answer is there (watch the "Server read no." column). Use it for a polling timer. A screen reader hears
+          <code>loadingText</code> when a load starts: a status element that stays rendered next to the table holds it
+          while the loader or the overlay shows.
+        </p>
+        <ExampleFrame
+          file="LoadingStatesExample.vue"
+          :source="loadingStatesSource"
+        >
+          <LoadingStatesExample />
+        </ExampleFrame>
+      </section>
+
+      <section
+        id="error-state"
+        class="demo-section"
+      >
+        <h2>Load Errors</h2>
+        <p>
+          A failed load emits <code>@error</code>; the <code>#error</code> slot renders it in the grid, with the
+          <code>error</code> and a <code>retry</code> function. Tick "Server is down" and sort a column: the error
+          appears above the rows the grid already has. Untick it and press "Try again". The error comes from the
+          provider: <code>CallbackDataProvider</code> and <code>ElasticSearchDataProvider</code> keep the failure of
+          their latest load in <code>getError()</code>, also for a <code>provider.refresh()</code> you call yourself,
+          and the error goes away when a later load or a silent refresh succeeds. <code>retry</code> reloads; for
+          the provider of <code>useInfiniteScroll</code> it asks for the failed page again and keeps the loaded rows.
+        </p>
+        <ExampleFrame
+          file="ErrorStateExample.vue"
+          :source="errorStateSource"
+        >
+          <ErrorStateExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="expandable-rows"
         class="demo-section"
       >
@@ -952,6 +1100,8 @@ await dataProvider.refresh()</code></pre>
           only the currently displayed rows.) Expansion state lives in an
           <code>InMemoryRowStateProvider</code> keyed by <code>:row-key</code>, so it survives
           pagination, sort, and filter changes within the session.
+          <code>:is-expandable="(item, depth) =&gt; depth &lt; 2"</code> stops the tree at the third level:
+          those rows get a spacer instead of a chevron.
         </p>
         <ExampleFrame
           file="ExpandableRowsExample.vue"
@@ -967,10 +1117,12 @@ await dataProvider.refresh()</code></pre>
       >
         <h2>Mass Action / Selection</h2>
         <p>
-          The same <code>RowStateProvider</code> primitive that drives expansion handles arbitrary
-          per-row flags. Here a checkbox column uses <code>RowContext.rowState.toggle('selected')</code>;
-          the toolbar reads <code>rowState.entries('selected')</code> for bulk actions. Selection
-          persists across pagination — keyed by row id, not position.
+          <code>useRowSelection({ dataProvider })</code> keeps the selected row keys and
+          <code>selectionColumn(selection)</code> adds the checkbox column with a "select all on this page"
+          header. The toolbar reads <code>selection.selectedKeys</code> for bulk actions and calls
+          <code>selection.clear()</code>. The selection is the <code>selected</code> flag of a
+          <code>RowStateProvider</code>, the same primitive that drives expansion, so it persists across
+          pagination — keyed by row id, not position.
         </p>
         <ExampleFrame
           file="MassActionExample.vue"
@@ -1108,6 +1260,7 @@ import ExampleFrame from './components/ExampleFrame.vue'
 import BasicExample from './components/BasicExample.vue'
 import ArrayProviderExample from './components/ArrayProviderExample.vue'
 import HttpProviderExample from './components/HttpProviderExample.vue'
+import ElasticsearchExample from './components/ElasticsearchExample.vue'
 import InMemoryStateExample from './components/InMemoryStateExample.vue'
 import LocalStorageStateExample from './components/LocalStorageStateExample.vue'
 import QueryParamsStateExample from './components/QueryParamsStateExample.vue'
@@ -1118,9 +1271,12 @@ import CursorPaginationExample from './components/CursorPaginationExample.vue'
 import ScrollPaginationExample from './components/ScrollPaginationExample.vue'
 import SortingExample from './components/SortingExample.vue'
 import SearchSortExample from './components/SearchSortExample.vue'
+import FilterComponentsExample from './components/FilterComponentsExample.vue'
 import CustomColumnsExample from './components/CustomColumnsExample.vue'
 import RowActionsExample from './components/RowActionsExample.vue'
 import CustomizingExample from './components/CustomizingExample.vue'
+import LoadingStatesExample from './components/LoadingStatesExample.vue'
+import ErrorStateExample from './components/ErrorStateExample.vue'
 import ExpandableRowsExample from './components/ExpandableRowsExample.vue'
 import ExpandedRowSlotExample from './components/ExpandedRowSlotExample.vue'
 import MassActionExample from './components/MassActionExample.vue'
@@ -1128,6 +1284,7 @@ import MassActionExample from './components/MassActionExample.vue'
 import basicSource from './components/BasicExample.vue?raw'
 import arrayProviderSource from './components/ArrayProviderExample.vue?raw'
 import httpProviderSource from './components/HttpProviderExample.vue?raw'
+import elasticsearchSource from './components/ElasticsearchExample.vue?raw'
 import inMemoryStateSource from './components/InMemoryStateExample.vue?raw'
 import localStorageStateSource from './components/LocalStorageStateExample.vue?raw'
 import queryParamsStateSource from './components/QueryParamsStateExample.vue?raw'
@@ -1138,9 +1295,12 @@ import cursorPaginationSource from './components/CursorPaginationExample.vue?raw
 import scrollPaginationSource from './components/ScrollPaginationExample.vue?raw'
 import sortingSource from './components/SortingExample.vue?raw'
 import searchSortSource from './components/SearchSortExample.vue?raw'
+import filterComponentsSource from './components/FilterComponentsExample.vue?raw'
 import customColumnsSource from './components/CustomColumnsExample.vue?raw'
 import rowActionsSource from './components/RowActionsExample.vue?raw'
 import customizingSource from './components/CustomizingExample.vue?raw'
+import loadingStatesSource from './components/LoadingStatesExample.vue?raw'
+import errorStateSource from './components/ErrorStateExample.vue?raw'
 import expandableRowsSource from './components/ExpandableRowsExample.vue?raw'
 import expandedRowSlotSource from './components/ExpandedRowSlotExample.vue?raw'
 import massActionSource from './components/MassActionExample.vue?raw'
@@ -1169,7 +1329,8 @@ const navGroups: NavGroup[] = [
     label: 'Data providers',
     links: [
       { id: 'array-provider', title: 'Array Provider' },
-      { id: 'callback-provider', title: 'Callback Provider' }
+      { id: 'callback-provider', title: 'Callback Provider' },
+      { id: 'elasticsearch-provider', title: 'Elasticsearch Provider' }
     ]
   },
   {
@@ -1195,9 +1356,12 @@ const navGroups: NavGroup[] = [
     links: [
       { id: 'sorting', title: 'Sorting' },
       { id: 'search-sort', title: 'Search & Sort' },
+      { id: 'filter-components', title: 'Filter Components' },
       { id: 'custom-columns', title: 'Custom Columns' },
       { id: 'row-actions', title: 'Row Actions' },
-      { id: 'customizing', title: 'Customizing' }
+      { id: 'customizing', title: 'Customizing' },
+      { id: 'loading-states', title: 'Loading States' },
+      { id: 'error-state', title: 'Load Errors' }
     ]
   },
   {

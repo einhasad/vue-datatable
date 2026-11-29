@@ -3,7 +3,7 @@
     <div class="mass-action-demo__toolbar">
       <span
         class="mass-action-demo__count"
-        :class="{ 'is-empty': selectedIds.length === 0 }"
+        :class="{ 'is-empty': selectedKeys.length === 0 }"
         role="status"
       >
         <svg
@@ -19,21 +19,21 @@
         >
           <polyline points="3,8 6.5,11.5 13,4.5" />
         </svg>
-        {{ selectedIds.length }} selected
+        {{ selectedKeys.length }} selected
       </span>
       <div class="mass-action-demo__actions">
         <button
           type="button"
           class="ds-btn ds-btn--ghost ds-btn--sm"
-          :disabled="selectedIds.length === 0"
-          @click="onClearSelection"
+          :disabled="selectedKeys.length === 0"
+          @click="selection.clear()"
         >
           Clear
         </button>
         <button
           type="button"
           class="ds-btn ds-btn--danger ds-btn--sm"
-          :disabled="selectedIds.length === 0"
+          :disabled="selectedKeys.length === 0"
           @click="onDeleteSelected"
         >
           <svg
@@ -58,8 +58,7 @@
     <Grid
       :data-provider="provider"
       :columns="columns"
-      :row-key="(item) => item.id"
-      :row-state-provider="rowState"
+      :row-state-provider="selection.rowStateProvider"
       :row-options="rowOptionsFor"
     >
       <template #pagination="{ pagination, setPage }">
@@ -78,14 +77,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import {
   ArrayDataProvider,
   Grid,
-  InMemoryRowStateProvider,
   PagePagination,
+  selectionColumn,
+  useRowSelection,
   type Column,
-  type RowContext,
   type RowOptions,
 } from '@einhasad-vue/datatable-vue'
 
@@ -107,34 +105,12 @@ const initial: Row[] = Array.from({ length: 23 }, (_, i) => ({
 
 const provider = new ArrayDataProvider<Row>({ items: initial })
 provider.setOffsetPagination({ page: 1, pageSize: 5 })
-const rowState = new InMemoryRowStateProvider()
 
-const selectionTick = ref(0)
-const selectedIds = computed<string[]>(() => {
-  void selectionTick.value
-  return rowState.entries('selected').map(String)
-})
+const selection = useRowSelection({ dataProvider: provider })
+const { selectedKeys } = selection
 
 const columns: Column<Row>[] = [
-  {
-    key: 'select',
-    label: '',
-    component: (item, _i, ctx?: RowContext) => ({
-      is: 'input',
-      props: {
-        type: 'checkbox',
-        class: 'mass-action-demo__checkbox',
-        'aria-label': `Select ${item.name}`,
-        checked: Boolean(ctx?.rowState.get('selected')),
-      },
-      events: {
-        change: () => {
-          ctx?.rowState.toggle('selected')
-          selectionTick.value++
-        },
-      },
-    }),
-  },
+  selectionColumn(selection, { rowLabel: row => `Select ${row.name}` }),
   { key: 'id', label: 'ID' },
   { key: 'name', label: 'Name' },
   { key: 'email', label: 'Email' },
@@ -142,21 +118,13 @@ const columns: Column<Row>[] = [
 ]
 
 function rowOptionsFor(item: Row): RowOptions {
-  void selectionTick.value
-  const isSelected = rowState.get(item.id, 'selected') === true
-  return { class: isSelected ? 'mass-action-demo__row--selected' : '' }
+  return { class: selection.isSelected(item) ? 'mass-action-demo__row--selected' : '' }
 }
 
 function onDeleteSelected(): void {
-  const ids = new Set(selectedIds.value)
+  const ids = new Set(selectedKeys.value)
   provider.setAllItems(provider.getAllItems().filter(row => !ids.has(row.id)))
-  rowState.clear('selected')
-  selectionTick.value++
-}
-
-function onClearSelection(): void {
-  rowState.clear('selected')
-  selectionTick.value++
+  selection.clear()
 }
 </script>
 
@@ -203,7 +171,7 @@ function onClearSelection(): void {
   color: #475569;
 }
 
-.mass-action-demo :deep(.mass-action-demo__checkbox) {
+.mass-action-demo :deep(.grid-select-checkbox) {
   appearance: none;
   -webkit-appearance: none;
   width: 24px;
@@ -218,23 +186,40 @@ function onClearSelection(): void {
   transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
-.mass-action-demo :deep(.mass-action-demo__checkbox:hover) {
+.mass-action-demo :deep(.grid-select-checkbox:hover) {
   border-color: #334155;
 }
 
-.mass-action-demo :deep(.mass-action-demo__checkbox:checked) {
+.mass-action-demo :deep(.grid-select-checkbox:checked) {
   background: #2563eb;
   border-color: #2563eb;
 }
 
-.mass-action-demo :deep(.mass-action-demo__checkbox:checked::after) {
+.mass-action-demo :deep(.grid-select-checkbox:checked::after) {
   content: '';
   position: absolute;
   inset: 0;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3,8 6.5,11.5 13,4.5'/%3E%3C/svg%3E") center/16px no-repeat;
 }
 
-.mass-action-demo :deep(.mass-action-demo__checkbox:focus-visible) {
+.mass-action-demo :deep(.grid-select-checkbox:indeterminate) {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.mass-action-demo :deep(.grid-select-checkbox:indeterminate::after) {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  right: 5px;
+  height: 2.5px;
+  margin-top: -1.25px;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.mass-action-demo :deep(.grid-select-checkbox:focus-visible) {
   outline: 2px solid #3b82f6;
   outline-offset: 1px;
 }

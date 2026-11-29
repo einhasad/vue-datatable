@@ -5,6 +5,7 @@
       :columns="columns"
       :row-key="(item) => item.id"
       children-field="children"
+      :is-expandable="canExpand"
       :row-options="rowOptionsFor"
       @expand="handleExpand"
       @collapse="handleCollapse"
@@ -59,6 +60,10 @@ const columns: Column<Node>[] = [
   { key: 'team', label: 'Team' },
   { key: 'size', label: 'Headcount' },
 ]
+
+function canExpand(_item: Node, depth: number): boolean {
+  return depth < 2
+}
 
 function rowOptionsFor(item: Node): RowOptions {
   const id = item.id

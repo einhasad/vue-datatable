@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
-import type { RouterLike, LoadResult, Column, SortState } from '../src/types'
+import type { RouterLike, LoadResult, Column, SortState, DataProvider } from '../src/types'
 import { CallbackDataProvider } from '../src/providers/CallbackDataProvider'
 import { ArrayDataProvider } from '../src/providers/ArrayDataProvider'
 import { Grid } from '../src/index'
@@ -81,4 +81,21 @@ export async function mountGrid(overrides: Record<string, any> = {}) {
     },
     ...rest,
   })
+}
+
+export function withoutGetError<T>(source: DataProvider<T>): DataProvider<T> {
+  return {
+    load: options => source.load(options),
+    refresh: options => source.refresh(options),
+    isLoading: () => source.isLoading(),
+    getCurrentItems: () => source.getCurrentItems(),
+    setSort: sort => source.setSort(sort),
+    getSort: () => source.getSort(),
+    getStateProvider: key => source.getStateProvider(key),
+    setKeysetPagination: state => source.setKeysetPagination(state),
+    getKeysetPagination: () => source.getKeysetPagination(),
+    setOffsetPagination: state => source.setOffsetPagination(state),
+    getOffsetPagination: () => source.getOffsetPagination(),
+    setRows: rows => source.setRows(rows),
+  }
 }

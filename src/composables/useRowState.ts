@@ -21,7 +21,7 @@ export interface UseRowStateReturn<T> {
   clear(flag: string): void
 }
 
-const defaultRowKey = <T>(item: T): RowKey | undefined => {
+export const defaultRowKey = <T>(item: T): RowKey | undefined => {
   if (item != null && typeof item === 'object' && 'id' in (item as Record<string, unknown>)) {
     const id = (item as Record<string, unknown>).id
     if (typeof id === 'string' || typeof id === 'number') return id

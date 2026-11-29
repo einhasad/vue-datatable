@@ -1,5 +1,8 @@
 <template>
-  <div class="grid-table-wrapper">
+  <div
+    class="grid-table-wrapper"
+    :class="{ 'grid-table-wrapper--overlay': loaderMode === 'overlay' }"
+  >
     <table class="grid-table">
       <thead>
         <tr class="grid-header-row">
@@ -7,6 +10,7 @@
             v-for="(column, colIndex) in visibleColumns"
             :key="column.sort || colIndex"
             class="grid-header-cell"
+            :data-column-key="getColumnKey(column)"
             :aria-sort="ariaSortFor(column)"
           >
             <slot
@@ -34,12 +38,13 @@
             v-if="props.stateProvider && hasFilterColumns"
             :columns="columns"
             :state-provider="props.stateProvider"
+            :filter-components="filterComponents"
             @filter-change="emit('filterChange')"
           />
         </slot>
       </thead>
       <tbody>
-        <template v-if="loading && showLoader">
+        <template v-if="showsLoadingRow">
           <tr
             class="grid-loading-row"
             data-qa="grid-loading"
@@ -48,12 +53,9 @@
               :colspan="visibleColumns.length"
               class="grid-loading-cell"
             >
-              <div
-                class="grid-loader"
-                role="status"
-              >
+              <div class="grid-loader">
                 <slot name="loader">
-                  <span>Loading...</span>
+                  <span>{{ loadingText }}</span>
                 </slot>
               </div>
             </td>
@@ -69,7 +71,7 @@
               :key="row.key"
             >
               <tr
-                :data-qa="'row-' + row.flatIndex"
+                :data-qa="rowDataQaFor(row)"
                 :data-row-key="row.key"
                 :data-depth="row.depth"
                 class="grid-row"
@@ -79,31 +81,33 @@
                 @keydown="activateOnKey($event, onRowClick && (() => handleRowClick(row.item)))"
               >
                 <td
-                  v-for="(column, colIndex) in visibleColumns"
+                  v-for="({ column, shown, component }, colIndex) in cellsOf(row)"
                   :key="column.sort || colIndex"
                   class="grid-cell"
+                  :data-column-key="getColumnKey(column)"
                   v-bind="buildAttributes(getCellOptions(column, row.item))"
                   :tabindex="column.action ? 0 : undefined"
                   @click="column.action && column.action(row.item)"
                   @keydown="activateOnKey($event, column.action && (() => column.action!(row.item)))"
                 >
-                  <template v-if="shouldShowCell(column, row.item)">
+                  <template v-if="shown">
                     <ChevronIndent
-                      v-if="column.expandToggle && isExpandableItem(row.item)"
+                      v-if="column.expandToggle && (isExpandable || isExpandableItem(row.item, row.depth))"
                       :depth="row.depth"
-                      :expanded="isExpandedItem(row.item)"
+                      :expanded="isExpandedItem(row.item, row.depth)"
+                      :expandable="isExpandableItem(row.item, row.depth)"
                       @toggle="onToggle(row.item, row.depth)"
                     />
                     <DynamicComponent
-                      v-if="getCellComponent(column, row.item, row.flatIndex, buildRowContext(row.item, row.depth))"
-                      :options="getCellComponent(column, row.item, row.flatIndex, buildRowContext(row.item, row.depth))!"
+                      v-if="component"
+                      :options="component"
                     />
                     <span v-else>{{ getCellValue(column, row.item, row.flatIndex) }}</span>
                   </template>
                 </td>
               </tr>
               <tr
-                v-if="$slots.expandedRow && isExpandedItem(row.item) && resolveRowKeyFn(row.item) !== undefined"
+                v-if="$slots.expandedRow && isExpandedItem(row.item, row.depth) && resolveRowKeyFn(row.item) !== undefined"
                 :key="row.key + ':expanded'"
                 :data-row-key="row.key"
                 :data-depth="row.depth"
@@ -126,7 +130,7 @@
           </slot>
 
           <tr
-            v-if="items.length === 0"
+            v-if="items.length === 0 && loaded"
             class="grid-empty-row"
           >
             <td
@@ -140,25 +144,53 @@
           </tr>
         </template>
       </tbody>
-      <tfoot v-if="!(loading && showLoader) && showFooter && hasFooter">
+      <tfoot v-if="!showsLoadingRow && showFooter && hasFooter">
         <tr class="grid-footer-row">
           <td
-            v-for="(column, colIndex) in visibleColumns"
+            v-for="({ column, component }, colIndex) in footerCells"
             :key="column.sort || colIndex"
             class="grid-footer-cell"
+            :data-column-key="getColumnKey(column)"
             v-bind="buildAttributes(getFooterOptions(column, items))"
           >
-            <span>{{ getFooterContent(column, items) }}</span>
+            <DynamicComponent
+              v-if="component"
+              :options="component"
+            />
+            <span v-else>{{ getFooterContent(column, items) }}</span>
           </td>
         </tr>
       </tfoot>
     </table>
+    <div
+      v-if="loaderMode === 'overlay'"
+      class="grid-overlay"
+      :class="{ 'grid-overlay--active': overlayActive }"
+      data-qa="grid-overlay"
+    >
+      <slot
+        name="overlay"
+        :loading="overlayActive"
+      >
+        <span
+          v-if="overlayActive"
+          class="grid-overlay__label"
+        >{{ loadingText }}</span>
+      </slot>
+    </div>
+    <div
+      class="grid-status"
+      role="status"
+      :style="VISUALLY_HIDDEN"
+    >
+      {{ loaderShown ? loadingText : '' }}
+    </div>
   </div>
 </template>
 
 <script setup lang="ts" generic="T">
 import { computed, watch } from 'vue'
-import type { Column, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
+import type { Column, ComponentOptions, FilterComponents, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
 import type { StateProvider } from './state/StateProvider'
 import {
   getCellValue,
@@ -168,7 +200,9 @@ import {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   buildAttributes
 } from './utils'
 import DynamicComponent from './DynamicComponent.vue'
@@ -176,6 +210,7 @@ import GridColumnHeader from './GridColumnHeader.vue'
 import GridSearch from './GridSearch.vue'
 import ChevronIndent from './ChevronIndent.vue'
 import { InMemoryRowStateProvider } from './rowState/InMemoryRowStateProvider'
+import { warnOnceInDev } from './devWarning'
 
 
 const props = withDefaults(defineProps<{
@@ -183,9 +218,12 @@ const props = withDefaults(defineProps<{
   items: T[]
   stateProvider?: StateProvider
   loading?: boolean
+  loaded?: boolean
   showLoader?: boolean
+  loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
+  loadingText?: string
   rowOptions?: (model: T) => RowOptions
   onRowClick?: (model: T) => void
   onSort?: (field: string, order: SortOrder) => void
@@ -193,13 +231,20 @@ const props = withDefaults(defineProps<{
   rowKeyField?: string
   resolveRowKey?: (item: T) => RowKey | undefined
   resolveChildren?: (item: T) => T[] | undefined
+  isExpandable?: (item: T, depth: number) => boolean
   rowStateProvider?: RowStateProvider
+  filterComponents?: FilterComponents
+  rowDataQa?: 'index' | 'key'
 }>(), {
   loading: false,
+  loaded: true,
   showLoader: true,
+  loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
-  rowKeyField: 'id'
+  loadingText: 'Loading...',
+  rowKeyField: 'id',
+  rowDataQa: 'index'
 })
 
 const emit = defineEmits<{
@@ -207,6 +252,16 @@ const emit = defineEmits<{
   expand: [item: T, ctx: { depth: number; rowKey: RowKey }]
   collapse: [item: T, ctx: { depth: number; rowKey: RowKey }]
 }>()
+
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  margin: '-1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap'
+} as const
 
 const fallbackRowKey = (item: T): RowKey | undefined => {
   if (item != null && typeof item === 'object') {
@@ -222,13 +277,14 @@ const resolveRowKeyFn = computed(() => props.resolveRowKey ?? fallbackRowKey)
 const resolveChildrenFn = computed(() => props.resolveChildren ?? fallbackChildren)
 const rowStateProviderEffective = computed(() => props.rowStateProvider ?? new InMemoryRowStateProvider())
 
-function isExpandableItem(_item: T): boolean {
-  return Boolean(props.resolveChildren)
+function isExpandableItem(item: T, depth: number): boolean {
+  return props.isExpandable ? props.isExpandable(item, depth) : Boolean(props.resolveChildren)
 }
 
-function isExpandedItem(item: T): boolean {
+function isExpandedItem(item: T, depth: number): boolean {
   const k = resolveRowKeyFn.value(item)
   if (k === undefined) return false
+  if (props.isExpandable && !props.isExpandable(item, depth)) return false
   return rowStateProviderEffective.value.get(k, 'expanded') === true
 }
 
@@ -239,8 +295,8 @@ function buildRowContext(item: T, depth: number): RowContext | undefined {
   return {
     depth,
     rowKey: k,
-    isExpanded: provider.get(k, 'expanded') === true,
-    isExpandable: isExpandableItem(item),
+    isExpanded: isExpandedItem(item, depth),
+    isExpandable: isExpandableItem(item, depth),
     toggle: () => onToggle(item, depth),
     rowState: {
       get: (flag) => provider.get(k, flag),
@@ -254,6 +310,7 @@ function buildRowContext(item: T, depth: number): RowContext | undefined {
 function onToggle(item: T, depth: number): void {
   const k = resolveRowKeyFn.value(item)
   if (k === undefined) return
+  if (props.isExpandable && !props.isExpandable(item, depth)) return
   const provider = rowStateProviderEffective.value
   const wasExpanded = provider.get(k, 'expanded') === true
   provider.toggle(k, 'expanded')
@@ -265,24 +322,9 @@ function onToggle(item: T, depth: number): void {
   }
 }
 
-let undefinedRowKeyWarned = false
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== 'production'
-  } catch {
-    return false
-  }
-}
-
-function warnUndefinedRowKey(): void {
-  if (undefinedRowKeyWarned) return
-  undefinedRowKeyWarned = true
-  console.warn(
-    '[grid] rowKey returned undefined for an item — row-state features (expansion, selection, etc.) ' +
-    "won't persist across pagination/filter. Provide :row-key=\"(item) => item.someId\"."
-  )
-}
+const UNDEFINED_ROW_KEY_WARNING =
+  'rowKey returned undefined for an item — row-state features (expansion, selection, etc.) ' +
+  "won't persist across pagination/filter. Provide :row-key=\"(item) => item.someId\"."
 
 interface FlatRow { item: T; depth: number; key: string; flatIndex: number }
 
@@ -292,10 +334,10 @@ const flatRows = computed<FlatRow[]>(() => {
   const walk = (items: readonly T[], depth: number, prefix: string): void => {
     items.forEach((item, idx) => {
       const k = resolveRowKeyFn.value(item)
-      if (k === undefined && isDevEnvironment()) warnUndefinedRowKey()
+      if (k === undefined) warnOnceInDev(UNDEFINED_ROW_KEY_WARNING)
       const key = `${prefix}${k ?? `__idx_${idx}`}`
       out.push({ item, depth, key, flatIndex: flat++ })
-      if (isExpandedItem(item)) {
+      if (isExpandedItem(item, depth)) {
         const children = resolveChildrenFn.value(item)
         if (children?.length) walk(children, depth + 1, `${key}/`)
       }
@@ -305,11 +347,31 @@ const flatRows = computed<FlatRow[]>(() => {
   return out
 })
 
+interface RowCell {
+  column: Column<T>
+  shown: boolean
+  component: ComponentOptions | null
+}
+
+function cellsOf(row: FlatRow): RowCell[] {
+  const rowContext = hasComponentColumn.value ? buildRowContext(row.item, row.depth) : undefined
+  return visibleColumns.value.map((column) => {
+    const shown = shouldShowCell(column, row.item)
+    return { column, shown, component: shown ? getCellComponent(column, row.item, row.flatIndex, rowContext) : null }
+  })
+}
+
+function rowDataQaFor(row: FlatRow): string {
+  if (props.rowDataQa === 'index') return `row-${row.flatIndex}`
+  const ownKey = resolveRowKeyFn.value(row.item)
+  return ownKey === undefined ? `row-index-${row.flatIndex}` : `row-${ownKey}`
+}
+
 watch(
   () => props.items,
   (newItems) => {
     for (const item of newItems) {
-      if (!isExpandedItem(item)) continue
+      if (!isExpandedItem(item, 0)) continue
       const children = resolveChildrenFn.value(item)
       if (children && children.length > 0) continue
       const k = resolveRowKeyFn.value(item)
@@ -321,12 +383,24 @@ watch(
 )
 
 
+const loaderShown = computed(() => props.loading && props.showLoader)
+
+const overlayActive = computed(() => loaderShown.value && props.loaderMode === 'overlay' && props.items.length > 0)
+
+const showsLoadingRow = computed(() => loaderShown.value && !overlayActive.value)
+
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))
 })
 
+const hasComponentColumn = computed(() => visibleColumns.value.some(column => column.component))
+
 const hasFooter = computed(() => {
-  return visibleColumns.value.some(column => column.footer)
+  return visibleColumns.value.some(column => column.footer ?? column.footerComponent)
+})
+
+const footerCells = computed(() => {
+  return visibleColumns.value.map(column => ({ column, component: getFooterComponent(column, props.items) }))
 })
 
 const hasFilterColumns = computed(() => {

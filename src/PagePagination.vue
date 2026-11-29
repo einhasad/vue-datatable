@@ -10,6 +10,7 @@
       :class="{ 'grid-pagination-disabled': currentPage <= 1 }"
       :disabled="currentPage <= 1"
       aria-label="Previous page"
+      data-qa="grid-page-prev"
       @click="goToPage(currentPage - 1)"
     >
       &laquo;
@@ -22,6 +23,7 @@
       class="grid-pagination-link grid-pagination-page-number"
       :class="{ 'grid-pagination-active': page === currentPage }"
       :aria-current="page === currentPage ? 'page' : undefined"
+      :data-qa="`grid-page-${page}`"
       @click="goToPage(page)"
     >
       {{ page }}
@@ -33,6 +35,7 @@
       :class="{ 'grid-pagination-disabled': currentPage >= totalPages }"
       :disabled="currentPage >= totalPages"
       aria-label="Next page"
+      data-qa="grid-page-next"
       @click="goToPage(currentPage + 1)"
     >
       &raquo;
@@ -43,6 +46,7 @@
       class="grid-pagination-summary"
       role="status"
       aria-live="polite"
+      data-qa="grid-pagination-summary"
     >
       Showing {{ rangeStart }}-{{ rangeEnd }} of <span data-qa="grid-items-total">{{ totalItems }}</span> items
     </span>

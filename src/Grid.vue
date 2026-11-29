@@ -2,7 +2,8 @@
   <div
     class="grid"
     data-qa="grid"
-    :aria-busy="loading"
+    :data-loaded="loadedOnce ? 'true' : undefined"
+    :aria-busy="loading || !loadedOnce"
   >
     <slot
       name="toolbar"
@@ -15,10 +16,25 @@
       :loading="loading"
     />
 
+    <div
+      v-if="$slots.error && error"
+      ref="errorRegion"
+      class="grid-error"
+      :role="errorRegionRole"
+      data-qa="grid-error"
+    >
+      <slot
+        name="error"
+        :error="error"
+        :retry="retry"
+      />
+    </div>
+
     <slot
       name="table"
       :items="items"
       :loading="loading"
+      :loaded="loadedOnce"
       :columns="columns"
       :row-options="rowOptions"
       :on-row-click="props.onRowClick"
@@ -30,9 +46,12 @@
         :items="items"
         :state-provider="stateProvider"
         :loading="loading"
+        :loaded="loadedOnce && !($slots.error && error)"
         :show-loader="showLoader"
+        :loader-mode="loaderMode"
         :show-footer="showFooter"
         :empty-text="emptyText"
+        :loading-text="loadingText"
         :row-options="rowOptions"
         :on-row-click="props.onRowClick"
         :row-key-field="rowKeyField"
@@ -40,7 +59,10 @@
         :on-sort="handleSort"
         :resolve-row-key="resolveRowKey"
         :resolve-children="resolveChildren"
+        :is-expandable="isExpandable"
         :row-state-provider="rowStateProvider"
+        :filter-components="filterComponents"
+        :row-data-qa="rowDataQa"
         @expand="(item, ctx) => emit('expand', item, ctx)"
         @collapse="(item, ctx) => emit('collapse', item, ctx)"
       >
@@ -92,6 +114,16 @@
         </template>
 
         <template
+          v-if="$slots.overlay"
+          #overlay="slotProps"
+        >
+          <slot
+            name="overlay"
+            v-bind="slotProps"
+          />
+        </template>
+
+        <template
           v-if="$slots.expandedRow"
           #expandedRow="slotProps"
         >
@@ -108,16 +140,21 @@
       name="pagination"
       :pagination="paginationState"
       :set-page="handleSetPage"
+      :keyset="keysetState"
+      :has-more="hasMore"
+      :load-more="loadMore"
+      :loading="loading"
     />
   </div>
 </template>
 
 <script setup lang="ts" generic="T">
 import { computed, provide } from 'vue'
-import type { Column, RowOptions, SortState, SortOrder, PaginationInfo, DataProvider, RowKey, RowStateProvider } from './types'
+import type { Column, FilterComponents, RowOptions, SortState, SortOrder, PaginationInfo, KeysetPaginationState, DataProvider, RowKey, RowStateProvider } from './types'
 import type { StateProvider } from './state'
 import GridTable from './GridTable.vue'
 import { useGridState } from './composables/useGridState'
+import { useSingleLiveRegion } from './composables/useSingleLiveRegion'
 import { provideGridDataProvider } from './dataProvider'
 import { provideGridState } from './gridState'
 import { rowStateInjectionKey } from './rowState/injection'
@@ -129,8 +166,10 @@ const props = withDefaults(defineProps<{
   rowOptions?: (model: T) => RowOptions
   onRowClick?: (model: T) => void
   showLoader?: boolean
+  loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
+  loadingText?: string
   autoLoad?: boolean
   rowKeyField?: string
   /** Row identity resolver used by RowStateProvider. Falls back to item[rowKeyField]. */
@@ -139,13 +178,19 @@ const props = withDefaults(defineProps<{
   childrenField?: string | ((item: T) => T[] | undefined)
   /** RowStateProvider instance. Defaults to a fresh InMemoryRowStateProvider per Grid. */
   rowStateProvider?: RowStateProvider
+  isExpandable?: (item: T, depth: number) => boolean
+  filterComponents?: FilterComponents
+  rowDataQa?: 'index' | 'key'
 }>(), {
   showLoader: true,
+  loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
+  loadingText: 'Loading...',
   autoLoad: true,
   rowKeyField: 'id',
   childrenField: 'children',
+  rowDataQa: 'index',
 })
 
 const emit = defineEmits<{
@@ -185,27 +230,31 @@ const resolveChildren = computed<(item: T) => T[] | undefined>(() => {
 defineSlots<{
   toolbar?: (props: { loading: boolean }) => void
   search?: (props: { provider: DataProvider<T>, loading: boolean }) => void
-  table?: (props: { items: T[], loading: boolean, columns: Column<T>[], rowOptions: ((model: T) => RowOptions) | undefined, onRowClick: ((model: T) => void) | undefined, onSort: (field: string, order: SortOrder) => void, sortState: SortState | null }) => void
+  table?: (props: { items: T[], loading: boolean, loaded: boolean, columns: Column<T>[], rowOptions: ((model: T) => RowOptions) | undefined, onRowClick: ((model: T) => void) | undefined, onSort: (field: string, order: SortOrder) => void, sortState: SortState | null }) => void
   searchRow?: (props: { columns: Column<T>[], stateProvider: StateProvider | undefined }) => void
   headerCell?: (props: { column: Column<T>, colIndex: number, sortState: SortState | null, onSort: (field: string, order: SortOrder) => void }) => void
   row?: (props: { items: T[] }) => void
   empty?: () => void
   loader?: () => void
+  overlay?: (props: { loading: boolean }) => void
+  error?: (props: { error: Error, retry: () => Promise<void> }) => void
   expandedRow?: (props: { item: T, depth: number, rowKey: RowKey, toggle: () => void }) => void
-  pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void> }) => void
+  pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void>, keyset: KeysetPaginationState | null, hasMore: boolean, loadMore: () => Promise<void>, loading: boolean }) => void
 }>()
 
 const stateProvider = computed<StateProvider | undefined>(() => {
-  return props.dataProvider.getStateProvider('default') ?? undefined
+  return (props.dataProvider.getStateProvider('default') as StateProvider | null) ?? undefined
 })
 
 provideGridDataProvider(props.dataProvider)
 provideGridState(stateProvider.value)
 
-const { items, loading, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
+const { items, loading, loadedOnce, error, retry, sortState, paginationState, keysetState, hasMore, loadMore, handleSort, handleSetPage } = useGridState<T>({
   dataProvider: props.dataProvider,
   stateProvider,
   autoLoad: props.autoLoad,
   emit,
 })
+
+const { region: errorRegion, role: errorRegionRole } = useSingleLiveRegion()
 </script>

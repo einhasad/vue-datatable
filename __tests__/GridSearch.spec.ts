@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { ref } from 'vue'
 import GridSearch from '../src/GridSearch.vue'
 import { InMemoryStateProvider } from '../src/state/InMemoryStateProvider'
 import type { Column } from '../src/types'
@@ -309,6 +310,69 @@ describe('GridSearch', () => {
     await flushPromises()
 
     expect(stateProvider.getFilter('')).toBe('test')
+  })
+
+  it('shows the first value of a multi-value filter in the built-in text and select inputs', () => {
+    const stateProvider = new InMemoryStateProvider()
+    stateProvider.setFilter('name', ['Alice', 'Bob'])
+    stateProvider.setFilter('status', ['inactive', 'active'])
+    const columns: Column<TestItem>[] = [
+      { key: 'name', filter: { name: 'name', type: 'text' } },
+      {
+        key: 'status',
+        filter: {
+          name: 'status',
+          type: 'select',
+          options: [
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' }
+          ]
+        }
+      }
+    ]
+
+    const wrapper = mount(GridSearch, { props: { columns, stateProvider } })
+
+    expect((wrapper.find('input.grid-search-input').element as HTMLInputElement).value).toBe('Alice')
+    expect((wrapper.find('select.grid-search-select').element as HTMLSelectElement).value).toBe('inactive')
+    expect(wrapper.find('.grid-search-input-wrap').classes()).toContain('is-active')
+  })
+
+  describe('cell identity', () => {
+    function filterColumns(showFirst: () => boolean): Column<TestItem>[] {
+      return [
+        { label: 'Name', value: item => item.name, showColumn: showFirst, filter: { name: 'name', type: 'text' } },
+        { label: 'Status', value: item => item.status, filter: { name: 'status', type: 'text' } }
+      ]
+    }
+
+    it('keeps the input of a filter when a column before it is hidden', async () => {
+      const stateProvider = new InMemoryStateProvider()
+      const showFirst = ref(true)
+      const wrapper = mount(GridSearch, { props: { columns: filterColumns(() => showFirst.value), stateProvider } })
+      const statusInput = wrapper.findAll('input.grid-search-input')[1].element
+
+      showFirst.value = false
+      await flushPromises()
+
+      const inputs = wrapper.findAll('input.grid-search-input')
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0].element).toBe(statusInput)
+    })
+
+    it('gives two columns that share a filter name their own cells', () => {
+      const stateProvider = new InMemoryStateProvider()
+      const columns: Column<TestItem>[] = [
+        { label: 'Name', value: item => item.name, filter: { name: 'name', type: 'text' } },
+        { label: 'Name again', value: item => item.name, filter: { name: 'name', type: 'text' } },
+        { label: 'No filter', value: item => item.status }
+      ]
+
+      const wrapper = mount(GridSearch, { props: { columns, stateProvider } })
+
+      expect(wrapper.findAll('td.grid-search-cell')).toHaveLength(3)
+      expect(wrapper.findAll('input.grid-search-input')).toHaveLength(2)
+    })
   })
 
   it('renders no options for select filter without options property', () => {

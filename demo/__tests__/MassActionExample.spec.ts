@@ -17,8 +17,12 @@ async function goToPage(wrapper: Wrapper, page: number): Promise<void> {
 }
 
 async function check(wrapper: Wrapper, name: string): Promise<void> {
-  await wrapper.find(`input[aria-label="Select ${name}"]`).trigger('change')
+  await wrapper.get(`input[aria-label="Select ${name}"]`).setValue(true)
   await flushPromises()
+}
+
+function selectAll(wrapper: Wrapper): HTMLInputElement {
+  return wrapper.get('[data-qa="grid-select-all"]').element as HTMLInputElement
 }
 
 async function collectAllNames(wrapper: Wrapper): Promise<string[]> {
@@ -56,8 +60,43 @@ describe('MassActionExample', () => {
     const { wrapper } = mountExample(MassActionExample)
     await flushPromises()
 
-    const labels = wrapper.findAll('input.mass-action-demo__checkbox').map(c => c.attributes('aria-label'))
+    const labels = wrapper.findAll('[data-qa="grid-select-row"]').map(c => c.attributes('aria-label'))
     expect(labels).toEqual(['Select User 1', 'Select User 2', 'Select User 3', 'Select User 4', 'Select User 5'])
+    expect(selectAll(wrapper).getAttribute('aria-label')).toBe('Select all rows on this page')
+  })
+
+  it('selects the whole page from the header checkbox and highlights the rows', async () => {
+    const { wrapper } = mountExample(MassActionExample)
+    await flushPromises()
+
+    await check(wrapper, 'User 2')
+    expect(selectAll(wrapper).indeterminate).toBe(true)
+
+    await wrapper.get('[data-qa="grid-select-all"]').setValue(true)
+    await flushPromises()
+
+    expect(wrapper.find('.mass-action-demo__count').text()).toBe('5 selected')
+    expect(wrapper.findAll('tr.mass-action-demo__row--selected')).toHaveLength(5)
+    expect(selectAll(wrapper).checked).toBe(true)
+    expect(selectAll(wrapper).indeterminate).toBe(false)
+
+    await goToPage(wrapper, 2)
+    expect(selectAll(wrapper).checked).toBe(false)
+    expect(wrapper.find('.mass-action-demo__count').text()).toBe('5 selected')
+  })
+
+  it('clears the selection with the Clear button', async () => {
+    const { wrapper } = mountExample(MassActionExample)
+    await flushPromises()
+    await wrapper.get('[data-qa="grid-select-all"]').setValue(true)
+    await flushPromises()
+
+    await wrapper.get('.ds-btn--ghost').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.mass-action-demo__count').text()).toBe('0 selected')
+    expect(wrapper.findAll('tr.mass-action-demo__row--selected')).toHaveLength(0)
+    expect(wrapper.findAll('[data-qa="grid-select-row"]').some(box => (box.element as HTMLInputElement).checked)).toBe(false)
   })
 
   it('announces the selection count', async () => {

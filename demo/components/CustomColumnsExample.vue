@@ -33,7 +33,11 @@ function getPriorityColor(priority: string): string {
 
 const customColumnsColumns: Column[] = [
   { key: 'id', label: 'ID' },
-  { key: 'title', label: 'Task' },
+  {
+    key: 'title',
+    label: 'Task',
+    footerComponent: (rows) => ({ is: 'strong', content: `${rows.length} tasks` })
+  },
   {
     key: 'priority',
     label: 'Priority',
@@ -102,6 +106,10 @@ const customColumnsColumns: Column[] = [
           content: row.progress + '%'
         }
       ]
+    }),
+    footerComponent: (rows) => ({
+      is: 'strong',
+      content: `Average ${Math.round(rows.reduce((sum, row) => sum + row.progress, 0) / Math.max(rows.length, 1))}%`
     })
   }
 ]

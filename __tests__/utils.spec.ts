@@ -8,7 +8,9 @@ import {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   mergeClasses,
   normalizeStyle,
   buildAttributes
@@ -16,6 +18,14 @@ import {
 import type { Column, ComponentOptions } from '../src/types'
 
 describe('utils', () => {
+  describe('getColumnKey', () => {
+    it('returns the key, else the sort field, else undefined', () => {
+      expect(getColumnKey({ key: 'name', sort: 'full_name' })).toBe('name')
+      expect(getColumnKey({ sort: 'full_name' })).toBe('full_name')
+      expect(getColumnKey({ label: 'Actions' })).toBeUndefined()
+    })
+  })
+
   describe('getCellValue', () => {
     it('returns value from column.value function when defined', () => {
       const column = {
@@ -367,6 +377,21 @@ describe('utils', () => {
         footer: vi.fn().mockReturnValue(undefined)
       } as unknown as Column
       expect(getFooterContent(column, [])).toBe('')
+    })
+  })
+
+  describe('getFooterComponent', () => {
+    it('returns null when the column has no footerComponent', () => {
+      expect(getFooterComponent({ footer: () => 'x' } as Column, [])).toBeNull()
+    })
+
+    it('returns the options from footerComponent, called with the items', () => {
+      const options: ComponentOptions = { is: 'b', content: 'Total: 2' }
+      const column = { footerComponent: vi.fn().mockReturnValue(options) } as unknown as Column
+      const models = [{ id: 1 }, { id: 2 }]
+
+      expect(getFooterComponent(column, models)).toBe(options)
+      expect(column.footerComponent).toHaveBeenCalledWith(models)
     })
   })
 

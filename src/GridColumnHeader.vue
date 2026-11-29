@@ -3,6 +3,7 @@
     <button
       type="button"
       class="grid-sort-link"
+      :data-qa="`sort-${column.sort}`"
       :class="{
         'asc': sortState && sortState.field === column.sort && sortState.order === 'asc',
         'desc': sortState && sortState.field === column.sort && sortState.order === 'desc'

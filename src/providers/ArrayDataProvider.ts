@@ -4,6 +4,7 @@ import type {
   DataProviderConfig,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   SortState,
   KeysetPaginationState,
   OffsetPaginationState
@@ -73,15 +74,21 @@ export class ArrayDataProvider<T = unknown> implements DataProvider<T> {
   }
 
   private filterItems(items: T[]): T[] {
-    const filters = this.stateProvider.getAllFilters()
-    const activeFilters = Object.entries(filters).filter(([key, v]) => v !== '' && !RESERVED_STATE_KEYS.has(key))
+    const activeFilters = Object.entries(this.stateProvider.getAllFilters())
+      .filter(([key]) => !RESERVED_STATE_KEYS.has(key))
+      .map(([key, value]): [string, string[]] => [
+        key,
+        (Array.isArray(value) ? value : [value]).filter(entry => entry !== '').map(entry => entry.toLowerCase())
+      ])
+      .filter(([, needles]) => needles.length > 0)
     if (activeFilters.length === 0) return items
 
     return items.filter(item => {
-      return activeFilters.every(([key, value]) => {
+      return activeFilters.every(([key, needles]) => {
         const fieldValue = (item as Record<string, string|null>)[key]
         if (fieldValue == null) return false
-        return String(fieldValue).toLowerCase().includes(value.toLowerCase())
+        const haystack = String(fieldValue).toLowerCase()
+        return needles.some(needle => haystack.includes(needle))
       })
     })
   }
@@ -141,7 +148,8 @@ export class ArrayDataProvider<T = unknown> implements DataProvider<T> {
   /**
    * Refresh data (re-process from current state)
    */
-  async refresh(): Promise<LoadResult<T>> {
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>> {
+    if (options?.silent) return Promise.resolve({ items: this.applyState() })
     return this.load()
   }
 
@@ -210,7 +218,7 @@ export class ArrayDataProvider<T = unknown> implements DataProvider<T> {
   /**
    * Get state provider
    */
-  getStateProvider(_key: string): StateProvider {
+  getStateProvider(_key?: string): StateProvider {
     return this.stateProvider
   }
 

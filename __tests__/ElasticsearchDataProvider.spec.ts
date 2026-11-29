@@ -116,7 +116,7 @@ describe('ElasticsearchDataProvider', () => {
       expect(provider.isLoading()).toBe(false)
     })
 
-    it('refresh clears items and reloads', async () => {
+    it('refresh reloads', async () => {
       await provider.load()
       expect(provider.getCurrentItems()).toHaveLength(5)
       const result = await provider.refresh()
@@ -409,6 +409,53 @@ describe('ElasticsearchDataProvider', () => {
       const result = await provider.load()
       expect(customAdapter.adapt).toHaveBeenCalledWith(wrappedResponse)
       expect(result.items).toHaveLength(5)
+    })
+
+    it('accepts the response adapter as a function, like CallbackDataProvider', async () => {
+      const esResponse = makeEsResponse(sampleData, 5)
+      const wrappedResponse = { data: { result: esResponse } }
+      const adapt = vi.fn((raw: unknown) => (raw as typeof wrappedResponse).data.result)
+      const provider = new ElasticSearchDataProvider({
+        url: '/api/search',
+        httpClient: vi.fn().mockResolvedValue(wrappedResponse),
+        responseAdapter: adapt
+      })
+
+      const result = await provider.load()
+
+      expect(adapt).toHaveBeenCalledWith(wrappedResponse)
+      expect(result.items).toHaveLength(5)
+      expect(provider.getTotalHits()).toBe(esResponse.hits.total.value)
+    })
+
+    it('calls an adapter object as a method, so an adapter class can use its own fields', async () => {
+      const esResponse = makeEsResponse(sampleData, 5)
+      class EnvelopeAdapter {
+        constructor(private readonly key: string) {}
+
+        adapt<T>(raw: unknown): ElasticResponse<T> {
+          return (raw as Record<string, ElasticResponse<T>>)[this.key]
+        }
+      }
+      const provider = new ElasticSearchDataProvider({
+        url: '/api/search',
+        httpClient: vi.fn().mockResolvedValue({ payload: esResponse }),
+        responseAdapter: new EnvelopeAdapter('payload')
+      })
+
+      expect((await provider.load()).items).toEqual(sampleData)
+    })
+
+    it('rejects the load when the adapter function throws', async () => {
+      const provider = new ElasticSearchDataProvider({
+        url: '/api/search',
+        httpClient: vi.fn().mockResolvedValue({}),
+        responseAdapter: () => { throw new Error('unexpected envelope') }
+      })
+
+      await expect(provider.load()).rejects.toThrow('unexpected envelope')
+      expect(provider.getError()?.message).toBe('unexpected envelope')
+      expect(provider.isLoading()).toBe(false)
     })
   })
 

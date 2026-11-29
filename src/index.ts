@@ -18,20 +18,31 @@ export type { ScrollPaginationInfo } from './ScrollPagination.vue'
 
 // Data Providers
 export { CallbackDataProvider } from './providers/CallbackDataProvider'
-export type { CallbackDataProviderConfig, CallbackLoadFn, CallbackSortFn, CallbackKeysetPaginationFn, CallbackOffsetPaginationFn } from './providers/CallbackDataProvider'
+export type {
+  CallbackDataProviderConfig,
+  CallbackLoadFn,
+  CallbackSortFn,
+  CallbackKeysetPaginationFn,
+  CallbackOffsetPaginationFn,
+  CallbackResponseAdapter,
+  CallbackDedupe
+} from './providers/CallbackDataProvider'
 export { ArrayDataProvider } from './providers/ArrayDataProvider'
 export type { ArrayDataProviderConfig } from './providers/ArrayDataProvider'
 export { ElasticSearchDataProvider, DefaultElasticResponseAdapter } from './providers/ElasticSearchDataProvider.ts'
 export type {
   ElasticsearchDataProviderConfig,
   ElasticResponseAdapter,
+  ElasticResponseAdapterFn,
   ElasticQuery,
   ElasticResponse,
-  ElasticHttpClient
+  ElasticHttpClient,
+  ElasticClauseFn,
+  ElasticCompositePagination
 } from './providers/ElasticSearchDataProvider.ts'
 
 // State Providers
-export type { StateProvider, ReactiveState } from './state'
+export type { StateProvider, ReactiveState, FilterValue } from './state'
 export {
   InMemoryStateProvider,
   QueryParamsStateProvider,
@@ -43,15 +54,28 @@ export type {
   LocalStorageStateProviderConfig,
   HashStateProviderConfig
 } from './state'
+export { toQueryParams } from './state'
+export type { ToQueryParamsOptions, QuerySortFormat, QuerySort } from './state'
 
 // Row State (per-row flags: expansion, selection, etc.)
 export { InMemoryRowStateProvider, rowStateInjectionKey } from './rowState'
 
 // Composables
 export { useFilterField } from './composables/useFilterField'
-export type { UseFilterFieldOptions } from './composables/useFilterField'
+export type {
+  UseFilterFieldOptions,
+  UseFilterFieldReturn,
+  UseMultipleFilterFieldOptions,
+  UseMultipleFilterFieldReturn
+} from './composables/useFilterField'
 export { useRowState } from './composables/useRowState'
 export type { UseRowStateOptions, UseRowStateReturn } from './composables/useRowState'
+export { useRowSelection } from './composables/useRowSelection'
+export type { UseRowSelectionOptions, UseRowSelectionReturn } from './composables/useRowSelection'
+export { useInfiniteScroll } from './composables/useInfiniteScroll'
+export type { UseInfiniteScrollOptions, UseInfiniteScrollReturn } from './composables/useInfiniteScroll'
+export { selectionColumn } from './selectionColumn'
+export type { SelectionColumnOptions } from './selectionColumn'
 
 // Dependency Injection
 export { provideGridState, useGridState } from './gridState'
@@ -63,6 +87,7 @@ export type {
   DataProviderConfig,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   SortState,
   SortOrder,
   RouterLike,
@@ -70,9 +95,12 @@ export type {
   Column,
   ComponentOptions,
   Filter,
+  FilterComponentProps,
+  FilterComponents,
   RowOptions,
   PaginationInfo,
   KeysetPaginationState,
+  KeysetPosition,
   OffsetPaginationState,
   RowKey,
   RowStateProvider,
@@ -90,7 +118,9 @@ export {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   buildAttributes,
   mergeClasses,
   normalizeStyle

@@ -112,6 +112,7 @@ export default defineConfigWithVueTs(
       '__tests__/**',
       'examples/**',
       'vite.config.ts',
+      'vite.testing.config.ts',
       'vitest.config.ts',
       'eslint.config.mjs',
       '**/public/mockServiceWorker.js',

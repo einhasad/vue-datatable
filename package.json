@@ -1,6 +1,6 @@
 {
   "name": "@einhasad-vue/datatable-vue",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "A flexible, configurable grid component library for Vue 3 applications with support for both cursor and page-based pagination, custom data providers, and extensive customization options.",
   "author": "Dima Popov",
   "license": "MIT",
@@ -21,6 +21,11 @@
     "./themes": {
       "types": "./dist/index.d.ts",
       "import": "./dist/grid.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing.js",
+      "require": "./dist/testing.cjs"
     },
     "./package.json": "./package.json"
   },
@@ -56,7 +61,7 @@
     "dev": "vite",
     "demo": "vite --config demo/vite.config.ts",
     "demo:build": "vite build --config demo/vite.config.ts",
-    "build": "vite build && npm run postbuild",
+    "build": "vite build && vite build --config vite.testing.config.ts && npm run postbuild",
     "postbuild": "rm -rf dist/node_modules dist/vite.config.d.ts dist/vite.config.d.ts.map dist/mocks dist/mockServiceWorker.js",
     "prepare": "npm run build",
     "test": "vitest",

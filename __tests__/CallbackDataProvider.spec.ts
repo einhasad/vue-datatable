@@ -253,6 +253,22 @@ describe('CallbackDataProvider', () => {
       expect(loadFn).toHaveBeenCalledWith({ sortOrder: null, searchParams: { name: 'ali' } }, null, null)
     })
 
+    it('passes a multi-value filter to loadFn as an array', async () => {
+      const stateProvider = new InMemoryStateProvider()
+      const loadFn = vi.fn().mockResolvedValue(makeLoadResult())
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, stateProvider })
+
+      stateProvider.setFilter('status', ['active', 'pending'])
+      stateProvider.setFilter('name', 'ali')
+      await provider.refresh()
+
+      expect(loadFn).toHaveBeenCalledWith(
+        { sortOrder: null, searchParams: { status: ['active', 'pending'], name: 'ali' } },
+        null,
+        null
+      )
+    })
+
     it('passes explicit load options unchanged', async () => {
       const stateProvider = new InMemoryStateProvider()
       stateProvider.setFilter('name', 'ali')
@@ -337,6 +353,76 @@ describe('CallbackDataProvider', () => {
     })
   })
 
+  describe('returned keyset', () => {
+    it('stores the returned cursor and hasNextPage as the keyset state', async () => {
+      const loadFn = vi.fn().mockResolvedValue({ items: sampleItems, keyset: { cursor: [3], hasNextPage: true } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, keysetPaginationFn: vi.fn() })
+      provider.setKeysetPagination({ cursor: null, pageSize: 3, hasNextPage: false })
+
+      await provider.refresh()
+
+      expect(provider.getKeysetPagination()).toEqual({ cursor: [3], pageSize: 3, hasNextPage: true })
+    })
+
+    it('passes the stored cursor to the next load', async () => {
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce({ items: sampleItems, keyset: { cursor: [3], hasNextPage: true } })
+        .mockResolvedValueOnce({ items: [], keyset: { cursor: [3], hasNextPage: false } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, keysetPaginationFn: vi.fn() })
+      provider.setKeysetPagination({ cursor: null, pageSize: 3, hasNextPage: false })
+
+      await provider.refresh()
+      await provider.refresh()
+
+      expect(loadFn.mock.calls[1][1]).toEqual({ cursor: [3], pageSize: 3, hasNextPage: true })
+      expect(provider.getKeysetPagination()).toEqual({ cursor: [3], pageSize: 3, hasNextPage: false })
+    })
+
+    it('takes the page size from the items when no keyset state was set', async () => {
+      const loadFn = vi.fn().mockResolvedValue({ items: sampleItems, keyset: { cursor: [3], hasNextPage: true } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, keysetPaginationFn: vi.fn() })
+
+      await provider.refresh()
+
+      expect(provider.getKeysetPagination()).toEqual({ cursor: [3], pageSize: 3, hasNextPage: true })
+    })
+
+    it('does not call keysetPaginationFn for a returned cursor', async () => {
+      const keysetPaginationFn = vi.fn()
+      const loadFn = vi.fn().mockResolvedValue({ items: sampleItems, keyset: { cursor: [3], hasNextPage: true } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, keysetPaginationFn })
+
+      await provider.refresh()
+
+      expect(keysetPaginationFn).not.toHaveBeenCalled()
+    })
+
+    it('ignores a returned cursor when keyset pagination is not configured', async () => {
+      const loadFn = vi.fn().mockResolvedValue({ items: sampleItems, keyset: { cursor: [3], hasNextPage: true } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn })
+
+      await provider.refresh()
+
+      expect(() => provider.getKeysetPagination()).toThrow('keyset pagination is not configured')
+    })
+
+    it('ignores the cursor returned by a superseded request', async () => {
+      let resolveOlder!: (result: LoadResult<TestItem>) => void
+      const older = new Promise<LoadResult<TestItem>>(resolve => { resolveOlder = resolve })
+      const loadFn = vi.fn()
+        .mockReturnValueOnce(older)
+        .mockResolvedValueOnce({ items: sampleItems, keyset: { cursor: ['newer'], hasNextPage: false } })
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, keysetPaginationFn: vi.fn() })
+
+      const olderLoad = provider.load()
+      await provider.load()
+      resolveOlder({ items: sampleItems, keyset: { cursor: ['older'], hasNextPage: true } })
+      await olderLoad
+
+      expect(provider.getKeysetPagination()).toEqual({ cursor: ['newer'], pageSize: 3, hasNextPage: false })
+    })
+  })
+
   describe('request sequencing', () => {
     function deferred<R>() {
       let resolve!: (value: R) => void
@@ -362,6 +448,24 @@ describe('CallbackDataProvider', () => {
 
       expect(provider.getCurrentItems()).toEqual([{ id: 2, name: 'Bob' }])
       expect(provider.getOffsetPagination()).toEqual({ page: 1, pageSize: 1, totalItems: 2 })
+    })
+
+    it('resolves a superseded load with the result of its own request, which the provider does not show', async () => {
+      const first = deferred<LoadResult<TestItem>>()
+      const second = deferred<LoadResult<TestItem>>()
+      const loadFn = vi.fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+      const provider = new CallbackDataProvider<TestItem>({ loadFn })
+
+      const firstLoad = provider.load()
+      const secondLoad = provider.load()
+      first.resolve({ items: [{ id: 1, name: 'Alice' }] })
+      second.resolve({ items: [{ id: 2, name: 'Bob' }] })
+
+      expect((await firstLoad).items).toEqual([{ id: 1, name: 'Alice' }])
+      expect((await secondLoad).items).toEqual([{ id: 2, name: 'Bob' }])
+      expect(provider.getCurrentItems()).toEqual([{ id: 2, name: 'Bob' }])
     })
 
     it('stays loading until the latest request settles', async () => {

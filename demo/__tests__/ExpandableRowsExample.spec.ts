@@ -63,6 +63,19 @@ describe('ExpandableRowsExample', () => {
     expect(wrapper.findAll('.grid-pagination-page-number').map(b => b.text())).toEqual(['1', '2', '3', '4'])
   })
 
+  it('gives the third level no chevron, only a spacer that keeps the names aligned', async () => {
+    const { wrapper } = mountExample(ExpandableRowsExample)
+    await flushPromises()
+    await toggleRow(wrapper, 0)
+    await toggleRow(wrapper, 1)
+
+    const leaf = wrapper.findAll('tbody tr.grid-row')[2]
+    expect(leaf.attributes('data-depth')).toBe('2')
+    expect(leaf.find('[data-qa="grid-chevron"]').exists()).toBe(false)
+    expect(leaf.find('.grid-chevron-spacer').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.findAll('tbody tr.grid-row')[1].find('[data-qa="grid-chevron"]').attributes('aria-expanded')).toBe('true')
+  })
+
   it('removes the children on collapse and keeps the dataset intact', async () => {
     const { wrapper } = mountExample(ExpandableRowsExample)
     await flushPromises()

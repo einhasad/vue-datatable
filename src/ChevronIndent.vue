@@ -1,9 +1,16 @@
 <template>
+  <span
+    v-if="!expandable"
+    class="grid-chevron-spacer"
+    :style="indent"
+    aria-hidden="true"
+  />
   <button
+    v-else
     type="button"
     class="grid-chevron"
     :class="{ 'grid-chevron--expanded': expanded }"
-    :style="{ marginLeft: `calc(var(--grid-depth-indent, 1.25rem) * ${depth})` }"
+    :style="indent"
     :aria-expanded="expanded"
     :aria-label="expanded ? 'Collapse row' : 'Expand row'"
     data-qa="grid-chevron"
@@ -27,6 +34,10 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ depth: number; expanded: boolean }>()
+import { computed } from 'vue'
+
+const props = withDefaults(defineProps<{ depth: number; expanded: boolean; expandable?: boolean }>(), { expandable: true })
 const emit = defineEmits<{ toggle: [] }>()
+
+const indent = computed(() => ({ marginLeft: `calc(var(--grid-depth-indent, 1.25rem) * ${props.depth})` }))
 </script>

@@ -1,4 +1,4 @@
-import type { StateProvider, ReactiveState } from './StateProvider'
+import type { FilterValue, StateProvider, ReactiveState } from './StateProvider'
 import type { SortState, RouterLike } from '../types'
 import { createStateCore } from './stateCore'
 import {
@@ -8,6 +8,7 @@ import {
   latestLocation,
   onExternalRouteChange,
   parseSort,
+  queryFilterValue,
   replaceLocation,
 } from './routerSync'
 
@@ -37,16 +38,16 @@ export class QueryParamsStateProvider implements StateProvider {
     applyUrlState(this.core, this.readFiltersFromUrl(), parseSort(this.getUrlParam('sort')))
   }
 
-  private readFiltersFromUrl(): Record<string, string> {
-    const filters: Record<string, string> = {}
+  private readFiltersFromUrl(): Record<string, FilterValue> {
+    const filters: Record<string, FilterValue> = {}
     const query = this.router.currentRoute.value.query
     const prefixDash = `${this.prefix}-`
     const sortKey = this.paramName('sort')
 
     for (const [key, val] of Object.entries(query)) {
       if (key.startsWith(prefixDash) && key !== sortKey) {
-        const v = firstQueryValue(val)
-        if (v) filters[key.slice(prefixDash.length)] = v
+        const filter = queryFilterValue(val)
+        if (filter !== null) filters[key.slice(prefixDash.length)] = filter
       }
     }
     return filters
@@ -56,7 +57,7 @@ export class QueryParamsStateProvider implements StateProvider {
     return firstQueryValue(this.router.currentRoute.value.query[this.paramName(key)])
   }
 
-  private setUrlParam(key: string, value: string | null): void {
+  private setUrlParam(key: string, value: FilterValue | null): void {
     const location = latestLocation(this.router)
     const param = this.paramName(key)
     if (!value) {
@@ -67,17 +68,17 @@ export class QueryParamsStateProvider implements StateProvider {
     replaceLocation(this.router, location)
   }
 
-  getValue(key: string): string | null { return this.core.getFilter(key) }
-  setValue(key: string, value: string): void { this.core.setFilterValue(key, value); this.setUrlParam(key, value) }
+  getValue(key: string): FilterValue | null { return this.core.getFilter(key) }
+  setValue(key: string, value: FilterValue): void { this.setFilter(key, value) }
   deleteValue(key: string): void { this.core.clearFilterValue(key); this.setUrlParam(key, null) }
-  getAllValues(): Record<string, string> { return this.core.getAllFilters() }
+  getAllValues(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  getFilter(key: string): string | null { return this.core.getFilter(key) }
-  getAllFilters(): Record<string, string> { return this.core.getAllFilters() }
+  getFilter(key: string): FilterValue | null { return this.core.getFilter(key) }
+  getAllFilters(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  setFilter(key: string, value: string): void {
+  setFilter(key: string, value: FilterValue): void {
     this.core.setFilterValue(key, value)
-    this.setUrlParam(key, value || null)
+    this.setUrlParam(key, this.core.getFilter(key))
   }
 
   clearFilter(key: string): void {

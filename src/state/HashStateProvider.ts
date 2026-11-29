@@ -1,6 +1,6 @@
-import type { StateProvider, ReactiveState } from './StateProvider'
+import type { FilterValue, StateProvider, ReactiveState } from './StateProvider'
 import type { SortState, RouterLike } from '../types'
-import { createStateCore } from './stateCore'
+import { createStateCore, firstFilterValue, normalizeFilterValue } from './stateCore'
 import {
   applyUrlState,
   decodeSafely,
@@ -36,62 +36,64 @@ export class HashStateProvider implements StateProvider {
 
   private syncFromHash(): void {
     const params = this.parseHash(routeHash(this.router.currentRoute.value))
-    applyUrlState(this.core, this.readFilters(params), parseSort(params[this.paramName('sort')]))
+    applyUrlState(this.core, this.readFilters(params), parseSort(firstFilterValue(params[this.paramName('sort')])))
   }
 
-  private latestParams(): Record<string, string> {
+  private latestParams(): Record<string, FilterValue> {
     return this.parseHash(latestLocation(this.router).hash ?? '')
   }
 
-  private parseHash(hash: string): Record<string, string> {
+  private parseHash(hash: string): Record<string, FilterValue> {
     if (!hash || hash === '#') return {}
-    const result: Record<string, string> = {}
+    const valuesByKey = new Map<string, string[]>()
     for (const pair of hash.replace(/^#/, '').split('&')) {
       const idx = pair.indexOf('=')
       if (idx <= 0) continue
-      const k = pair.slice(0, idx)
-      const v = pair.slice(idx + 1)
-      result[decodeSafely(k)] = decodeSafely(v)
+      const k = decodeSafely(pair.slice(0, idx))
+      const v = decodeSafely(pair.slice(idx + 1))
+      valuesByKey.set(k, [...(valuesByKey.get(k) ?? []), v])
     }
-    return result
+    return Object.fromEntries([...valuesByKey].map(([k, values]) => [k, values.length === 1 ? values[0] : values]))
   }
 
-  private buildHash(params: Record<string, string>): string {
+  private buildHash(params: Record<string, FilterValue>): string {
     const pairs = Object.entries(params)
       .filter(([, v]) => v !== '')
-      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map(entry => `${encodeURIComponent(k)}=${encodeURIComponent(entry)}`))
     return pairs.length ? `#${pairs.join('&')}` : ''
   }
 
-  private setHashParams(params: Record<string, string>): void {
+  private setHashParams(params: Record<string, FilterValue>): void {
     replaceLocation(this.router, { ...latestLocation(this.router), hash: this.buildHash(params) })
   }
 
-  private readFilters(params: Record<string, string>): Record<string, string> {
-    const filters: Record<string, string> = {}
+  private readFilters(params: Record<string, FilterValue>): Record<string, FilterValue> {
+    const filters: Record<string, FilterValue> = {}
     const prefixDash = `${this.prefix}-`
     const sortKey = this.paramName('sort')
     for (const [key, val] of Object.entries(params)) {
-      if (key.startsWith(prefixDash) && key !== sortKey && val) {
-        filters[key.slice(prefixDash.length)] = val
+      const filter = normalizeFilterValue(val)
+      if (key.startsWith(prefixDash) && key !== sortKey && filter !== null) {
+        filters[key.slice(prefixDash.length)] = filter
       }
     }
     return filters
   }
 
-  getValue(key: string): string | null { return this.core.getFilter(key) }
-  setValue(key: string, value: string): void { this.setFilter(key, value) }
+  getValue(key: string): FilterValue | null { return this.core.getFilter(key) }
+  setValue(key: string, value: FilterValue): void { this.setFilter(key, value) }
   deleteValue(key: string): void { this.clearFilter(key) }
-  getAllValues(): Record<string, string> { return this.core.getAllFilters() }
+  getAllValues(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  getFilter(key: string): string | null { return this.core.getFilter(key) }
-  getAllFilters(): Record<string, string> { return this.core.getAllFilters() }
+  getFilter(key: string): FilterValue | null { return this.core.getFilter(key) }
+  getAllFilters(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  setFilter(key: string, value: string): void {
+  setFilter(key: string, value: FilterValue): void {
     this.core.setFilterValue(key, value)
+    const stored = this.core.getFilter(key)
     const params = this.latestParams()
-    if (value) {
-      params[this.paramName(key)] = value
+    if (stored) {
+      params[this.paramName(key)] = stored
     } else {
       delete params[this.paramName(key)]
     }

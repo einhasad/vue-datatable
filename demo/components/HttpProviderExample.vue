@@ -23,6 +23,12 @@
         </button>
       </div>
     </div>
+    <p
+      class="demo-control-group ds-small ds-muted"
+      data-qa="export-link"
+    >
+      Export with the same filters and sort: <code>/api/repositories.csv?{{ exportQuery }}</code>
+    </p>
   </form>
 
   <Grid
@@ -44,36 +50,39 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   CallbackDataProvider,
   Grid,
   InMemoryStateProvider,
   PagePagination,
+  toQueryParams,
   useFilterField,
   type Column
 } from '@einhasad-vue/datatable-vue'
-import { fetchRepositories, type Repository } from '../data/mockRepositories'
+import { fetchRepositories, type Repository, type RepositoryPage } from '../data/mockRepositories'
 
 const stateProvider = new InMemoryStateProvider()
 stateProvider.setSort('stars', 'desc')
 
-const repositoryProvider = new CallbackDataProvider<Repository>({
+const repositoryProvider = new CallbackDataProvider<Repository, RepositoryPage>({
   stateProvider,
-  loadFn: async ({ sortField, sortOrder, searchParams }, _keyset, offset) => {
-    const response = await fetchRepositories({
-      search: searchParams?.q ?? '',
-      sortField,
-      sortOrder,
-      page: offset?.page ?? 1,
-      perPage: offset?.pageSize ?? 20
-    })
-    return { items: response.items, pagination: { totalItems: response.total } }
-  },
+  dedupe: 'tick',
+  loadFn: ({ sortField, sortOrder, searchParams }, _keyset, offset) => fetchRepositories({
+    search: String(searchParams?.q ?? ''),
+    sortField,
+    sortOrder,
+    page: offset?.page ?? 1,
+    perPage: offset?.pageSize ?? 20
+  }),
+  responseAdapter: (response) => ({ items: response.items, pagination: { totalItems: response.total } }),
   offsetPaginationFn: () => {}
 })
 repositoryProvider.setOffsetPagination({ page: 1, pageSize: 20 })
 
 const { localValue: searchTerm, commit: commitSearch } = useFilterField({ stateProvider, filterName: 'q' })
+
+const exportQuery = computed(() => new URLSearchParams(toQueryParams(stateProvider) as Record<string, string>).toString())
 
 const repositoryColumns: Column<Repository>[] = [
   { key: 'fullName', label: 'Repository', sort: 'name' },

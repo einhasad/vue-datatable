@@ -1,26 +1,35 @@
 <template>
   <Grid
-    :data-provider="provider"
+    :data-provider="dataProvider"
     :columns="columns"
-  />
-  <button
-    v-if="hasNextPage"
-    type="button"
-    class="grid-load-more demo-load-more-btn"
-    :disabled="provider.isLoading()"
-    @click="loadMore"
   >
-    {{ provider.isLoading() ? 'Loading...' : 'Load More' }}
-  </button>
+    <template #pagination="{ hasMore, loadMore }">
+      <button
+        v-if="hasMore"
+        type="button"
+        class="grid-load-more demo-load-more-btn"
+        :disabled="loadingMore"
+        @click="loadMore"
+      >
+        {{ loadingMore ? 'Loading...' : 'Load More' }}
+      </button>
+      <p
+        v-else
+        class="demo-load-more-end"
+        role="status"
+      >
+        All products loaded
+      </p>
+    </template>
+  </Grid>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import {
   Grid,
   CallbackDataProvider,
+  useInfiniteScroll,
   type Column,
-  type KeysetPaginationState,
 } from '@einhasad-vue/datatable-vue'
 
 interface Product {
@@ -43,32 +52,23 @@ function fetchProductsAfter(lastId: number | null, limit: number): Promise<Produ
   return Promise.resolve(products.filter(p => lastId === null || p.id > lastId).slice(0, limit + 1))
 }
 
-const hasNextPage = ref(false)
-let loaded: Product[] = []
-
 const provider = new CallbackDataProvider<Product>({
   loadFn: async (_options, keyset) => {
     const lastId = (keyset?.cursor?.[0] as number | undefined) ?? null
     const fetched = await fetchProductsAfter(lastId, pageSize)
     const page = fetched.slice(0, pageSize)
-    loaded = lastId === null ? page : [...loaded, ...page]
-    provider.setKeysetPagination({
-      cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
-      pageSize,
-      hasNextPage: fetched.length > pageSize,
-    })
-    return { items: loaded }
+    return {
+      items: page,
+      keyset: {
+        cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
+        hasNextPage: fetched.length > pageSize,
+      },
+    }
   },
-  keysetPaginationFn: (state: KeysetPaginationState) => {
-    hasNextPage.value = state.hasNextPage
-  },
+  keysetPaginationFn: () => {},
 })
-provider.setKeysetPagination({ cursor: null, pageSize, hasNextPage: false })
 
-async function loadMore(): Promise<void> {
-  if (provider.isLoading() || !provider.getKeysetPagination()?.hasNextPage) return
-  await provider.load()
-}
+const { dataProvider, loadingMore } = useInfiniteScroll(provider, { mode: 'keyset', pageSize })
 
 const columns: Column<Product>[] = [
   { key: 'id', label: 'ID' },
@@ -77,3 +77,12 @@ const columns: Column<Product>[] = [
   { key: 'category', label: 'Category' },
 ]
 </script>
+
+<style scoped>
+.demo-load-more-end {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  text-align: center;
+}
+</style>

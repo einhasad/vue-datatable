@@ -24,6 +24,13 @@ describe('CustomColumnsExample', () => {
     expect(thirdCells[4].text()).toContain('40%')
   })
 
+  it('renders bold totals in the footer through footerComponent', () => {
+    const { wrapper } = mountExample(CustomColumnsExample)
+
+    const totals = wrapper.findAll('tfoot td.grid-footer-cell strong').map(total => total.text())
+    expect(totals).toEqual(['5 tasks', 'Average 55%'])
+  })
+
   it('renders priority badges with at least 4.5:1 text contrast', () => {
     const { wrapper } = mountExample(CustomColumnsExample)
 

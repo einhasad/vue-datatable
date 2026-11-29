@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { Grid, CallbackDataProvider } from '../src/index'
+import { Grid, ArrayDataProvider, CallbackDataProvider } from '../src/index'
 import type { Column, LoadResult, SortState, OffsetPaginationState } from '../src/types'
 
 interface TestItem {
@@ -37,6 +37,21 @@ function mountGrid(provider: CallbackDataProvider<TestItem>, extraProps: Record<
 }
 
 describe('Grid', () => {
+  it('numbers the rows of the page on screen: value() and component() get 0 for the first row of page 2', async () => {
+    const users = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, name: `User ${index + 1}`, email: '' }))
+    const provider = new ArrayDataProvider<TestItem>({ items: users })
+    provider.setOffsetPagination({ page: 2, pageSize: 2 })
+    const numbered: Column<TestItem>[] = [
+      { key: 'id', label: 'ID', value: (item, index) => `${item.id}@${index}` },
+      { key: 'name', label: 'Name', component: (item, index) => ({ is: 'b', content: `${item.id}@${index}` }) },
+    ]
+
+    const wrapper = mount(Grid as any, { props: { dataProvider: provider, columns: numbered } })
+    await flushPromises()
+
+    expect(wrapper.findAll('td.grid-cell').map(cell => cell.text())).toEqual(['3@0', '3@0', '4@1', '4@1'])
+  })
+
   it('renders grid wrapper, loads data, renders rows and headers, and emits loaded', async () => {
     const provider = createProvider(items)
     const wrapper = mountGrid(provider)

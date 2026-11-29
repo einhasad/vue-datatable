@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import GridTable from '../src/GridTable.vue'
 import { InMemoryStateProvider } from '../src/state/InMemoryStateProvider'
+import { InMemoryRowStateProvider } from '../src/rowState/InMemoryRowStateProvider'
 import type { Column, SortState } from '../src/types'
 
 interface TestItem {
@@ -371,6 +372,75 @@ describe('GridTable', () => {
 
       expect(wrapper.findAll('td.grid-cell').map(td => td.text())).toEqual(['1@0', '2@1'])
     })
+
+    it('counts the child rows of an expanded row', () => {
+      interface TreeItem extends TestItem {
+        children?: TreeItem[]
+      }
+      const tree: TreeItem[] = [
+        { id: 1, name: 'Alice', status: 'active', children: [{ id: 11, name: 'Ann', status: 'active' }] },
+        { id: 2, name: 'Bob', status: 'inactive' },
+      ]
+      const rowStateProvider = new InMemoryRowStateProvider()
+      rowStateProvider.set(1, 'expanded', true)
+      const columns: Column<TreeItem>[] = [
+        { key: 'id', label: 'ID', value: (item, index) => `${item.id}@${index}` },
+        { key: 'name', label: 'Name', component: (item, index) => ({ is: 'b', content: `${item.id}@${index}` }) },
+      ]
+
+      const wrapper = mount(GridTable, {
+        props: { columns, items: tree, rowKeyField: 'id', rowStateProvider, resolveChildren: (item: TreeItem) => item.children },
+      })
+
+      expect(wrapper.findAll('tr.grid-row').map(row => row.findAll('td').map(td => td.text()))).toEqual([
+        ['1@0', '1@0'],
+        ['11@1', '11@1'],
+        ['2@2', '2@2'],
+      ])
+    })
+  })
+
+  describe('cell component evaluation', () => {
+    it('asks component() once per cell and render', async () => {
+      const component = vi.fn((item: TestItem) => ({ is: 'span', content: item.name }))
+      const wrapper = mount(GridTable, { props: { columns: [{ key: 'name', label: 'Name', component }], items, rowKeyField: 'id' } })
+
+      expect(component).toHaveBeenCalledTimes(items.length)
+      expect(wrapper.findAll('td.grid-cell').map(cell => cell.text())).toEqual(['Alice', 'Bob'])
+
+      await wrapper.setProps({ emptyText: 'Nothing here' })
+
+      expect(component).toHaveBeenCalledTimes(items.length * 2)
+    })
+
+    it('does not ask a cell that show() hides', () => {
+      const component = vi.fn((item: TestItem) => ({ is: 'span', content: item.name }))
+      const columns: Column<TestItem>[] = [{ key: 'name', label: 'Name', component, show: item => item.id === 2 }]
+
+      mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(component.mock.calls.map(call => call[0].id)).toEqual([2])
+    })
+
+    it('hands every component column of a row the context of that row', () => {
+      const first = vi.fn(() => ({ is: 'span', content: 'first' }))
+      const second = vi.fn(() => ({ is: 'span', content: 'second' }))
+      const columns: Column<TestItem>[] = [{ key: 'name', label: 'Name', component: first }, { key: 'status', label: 'Status', component: second }]
+
+      mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(first.mock.calls.map(call => [call[1], call[2].rowKey, call[2].depth])).toEqual([[0, 1, 0], [1, 2, 0]])
+      expect(second.mock.calls.map(call => [call[1], call[2].rowKey, call[2].depth])).toEqual([[0, 1, 0], [1, 2, 0]])
+    })
+
+    it('passes no row context for a row without a key', () => {
+      const component = vi.fn(() => ({ is: 'span', content: 'x' }))
+      const keyless = [{ name: 'No id' }] as unknown as TestItem[]
+
+      mount(GridTable, { props: { columns: [{ key: 'name', label: 'Name', component }], items: keyless, rowKeyField: 'id' } })
+
+      expect(component.mock.calls).toEqual([[keyless[0], 0, undefined]])
+    })
   })
 
   it('renders a function label with the current items', () => {
@@ -473,12 +543,13 @@ describe('GridTable', () => {
     })
   })
 
-  it('announces the loader as a status region', () => {
+  it('announces the loader through the status element next to the table, not through the loading row', () => {
     const wrapper = mount(GridTable, {
       props: { columns: makeColumns(), items, loading: true, showLoader: true, rowKeyField: 'id' }
     })
 
-    expect(wrapper.find('.grid-loader').attributes('role')).toBe('status')
+    expect(wrapper.find('.grid-loader').attributes('role')).toBeUndefined()
+    expect(wrapper.find('.grid-table-wrapper > [role="status"]').text()).toBe('Loading...')
   })
 
   describe('footer placement', () => {
@@ -496,6 +567,98 @@ describe('GridTable', () => {
       expect(wrapper.find('tfoot tr.grid-footer-row').text()).toBe('Total 0')
 
       await wrapper.setProps({ loading: true })
+      expect(wrapper.find('tfoot').exists()).toBe(false)
+    })
+  })
+
+  describe('footer component', () => {
+    it('renders footerComponent as an element, so a total can be bold', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: (ms) => ({ is: 'b', props: { class: 'total' }, content: `Total ${ms.length}` }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      const total = wrapper.find('tfoot td.grid-footer-cell b.total')
+      expect(total.exists()).toBe(true)
+      expect(total.text()).toBe('Total 2')
+    })
+
+    it('shows the footer row when a column has only footerComponent', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name' },
+        { key: 'status', label: 'Status', footerComponent: () => ({ is: 'strong', content: 'Sum' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      const cells = wrapper.findAll('tfoot td.grid-footer-cell')
+      expect(cells).toHaveLength(2)
+      expect(cells[0].text()).toBe('')
+      expect(cells[1].find('strong').text()).toBe('Sum')
+    })
+
+    it('prefers footerComponent over footer on the same column', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footer: () => 'plain', footerComponent: () => ({ is: 'b', content: 'bold' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.find('tfoot td.grid-footer-cell').text()).toBe('bold')
+    })
+
+    it('renders footerComponent content as text, not HTML', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: () => ({ is: 'b', content: '<em>Total</em>' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.find('tfoot em').exists()).toBe(false)
+      expect(wrapper.find('tfoot b').text()).toBe('<em>Total</em>')
+    })
+
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+    ])('shows the footer text when footerComponent returns %s', (_label, nothing) => {
+      const columns = [
+        { key: 'name', label: 'Name', footer: () => 'plain', footerComponent: () => nothing },
+        { key: 'status', label: 'Status', footerComponent: () => nothing },
+      ] as unknown as Column<TestItem>[]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.findAll('tfoot td.grid-footer-cell').map(cell => cell.text())).toEqual(['plain', ''])
+    })
+
+    it('switches between the component and the text when the items change', async () => {
+      const columns: Column<TestItem>[] = [{
+        key: 'name',
+        label: 'Name',
+        footer: () => 'No rows',
+        footerComponent: rows => (rows.length > 0 ? { is: 'b', content: `Total ${rows.length}` } : null),
+      }]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+      expect(wrapper.find('tfoot b').text()).toBe('Total 2')
+
+      await wrapper.setProps({ items: [] })
+
+      expect(wrapper.find('tfoot b').exists()).toBe(false)
+      expect(wrapper.find('tfoot td.grid-footer-cell').text()).toBe('No rows')
+    })
+
+    it('asks footerComponent once per render', () => {
+      const footerComponent = vi.fn(() => ({ is: 'b', content: 'bold' }))
+      const columns: Column<TestItem>[] = [{ key: 'name', label: 'Name', footerComponent }]
+
+      mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(footerComponent).toHaveBeenCalledTimes(1)
+    })
+
+    it('hides the footer row with showFooter false', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: () => ({ is: 'b', content: 'bold' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id', showFooter: false } })
+
       expect(wrapper.find('tfoot').exists()).toBe(false)
     })
   })

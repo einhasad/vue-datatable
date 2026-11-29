@@ -57,6 +57,20 @@ describe('HttpProviderExample', () => {
     expect(sortButton(wrapper, 'Stars').classes()).toContain('desc')
   })
 
+  it('shows the filters and the sort as export params', async () => {
+    const { wrapper } = mountExample(HttpProviderExample)
+    await settle()
+    expect(wrapper.find('[data-qa="export-link"] code').text()).toBe('/api/repositories.csv?sort=-stars')
+
+    await wrapper.find('#repo-search').setValue('vue table')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    await sortButton(wrapper, 'Forks').trigger('click')
+    await settle()
+
+    expect(wrapper.find('[data-qa="export-link"] code').text()).toBe('/api/repositories.csv?q=vue+table&sort=forks')
+  })
+
   it('renders repository names as plain text, not links', async () => {
     const { wrapper } = mountExample(HttpProviderExample)
     await settle()

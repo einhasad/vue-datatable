@@ -110,6 +110,99 @@ describe('provide/inject helpers', () => {
     })
   })
 
+  describe('required variants', () => {
+    it('useGridDataProvider({ required: true }) returns the provider of the surrounding Grid', () => {
+      const provider = new ArrayDataProvider<{ id: number }>({ items: [{ id: 1 }] })
+      let injected: unknown
+
+      const Probe = defineComponent({
+        setup() {
+          injected = useGridDataProvider<{ id: number }>({ required: true })
+          return () => h('span')
+        },
+      })
+      mount(Grid as any, { props: { dataProvider: provider, columns: [] }, slots: { toolbar: () => h(Probe) } })
+
+      expect(injected).toBe(provider)
+    })
+
+    it('useGridState({ required: true }) returns the state provider of the surrounding Grid', () => {
+      const sp = new InMemoryStateProvider()
+      const provider = new ArrayDataProvider<{ id: number }>({ items: [], stateProvider: sp })
+      let injected: unknown
+
+      const Probe = defineComponent({
+        setup() {
+          injected = useGridState({ required: true })
+          return () => h('span')
+        },
+      })
+      mount(Grid as any, { props: { dataProvider: provider, columns: [] }, slots: { toolbar: () => h(Probe) } })
+
+      expect(injected).toBe(sp)
+    })
+
+    it('useGridDataProvider({ required: true }) throws outside a Grid', () => {
+      const Child = defineComponent({
+        setup() {
+          useGridDataProvider({ required: true })
+          return () => h('span')
+        },
+      })
+
+      expect(() => mount(Child)).toThrow('useGridDataProvider({ required: true }) found no data provider: call it inside a <Grid> or below provideGridDataProvider()')
+    })
+
+    it('useGridState({ required: true }) throws outside a Grid', () => {
+      const Child = defineComponent({
+        setup() {
+          useGridState({ required: true })
+          return () => h('span')
+        },
+      })
+
+      expect(() => mount(Child)).toThrow('useGridState({ required: true }) found no state provider: call it inside a <Grid> or below provideGridState()')
+    })
+
+    it('required: false keeps the undefined result', () => {
+      let state: unknown = 'unset'
+      let data: unknown = 'unset'
+      const Child = defineComponent({
+        setup() {
+          state = useGridState({ required: false })
+          data = useGridDataProvider({ required: false })
+          return () => h('span')
+        },
+      })
+
+      mount(Child)
+
+      expect(state).toBeUndefined()
+      expect(data).toBeUndefined()
+    })
+
+    it('a provider that returns null at runtime still renders, without a state provider', async () => {
+      const provider = new ArrayDataProvider<{ id: number }>({ items: [{ id: 1 }] })
+      Object.assign(provider, { getStateProvider: () => null })
+      let injected: unknown = 'unset'
+      const Probe = defineComponent({
+        setup() {
+          injected = useGridState()
+          return () => h('span')
+        },
+      })
+
+      const wrapper = mount(Grid as any, {
+        props: { dataProvider: provider, columns: [{ key: 'id', label: 'ID' }] },
+        slots: { toolbar: () => h(Probe) },
+      })
+      await flushPromises()
+
+      expect(injected).toBeUndefined()
+      expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
+    })
+  })
+
   describe('Grid provides its providers', () => {
     interface Row { id: number; name: string }
     const rows: Row[] = [{ id: 1, name: 'Bob' }, { id: 2, name: 'Alice' }, { id: 3, name: 'Carol' }]
