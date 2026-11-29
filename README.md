@@ -253,6 +253,8 @@ const columns: Column<Product>[] = [
 </script>
 ```
 
+When the sort or a filter changes (from the grid, the state provider or the URL), the Grid sets the keyset `cursor` back to `null` before it reloads, like it goes back to page 1 with numbered pages. `pageSize` and `hasNextPage` are kept and `keysetPaginationFn` is called with the reset state. A `loadFn` that accumulates rows, like the one above, starts its list again when it sees a `null` cursor.
+
 For infinite scroll, render `<ScrollPagination :pagination="{ hasMore: () => hasNextPage }" :loading="provider.isLoading()" @load-more="loadMore" />` below the grid. It watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size). Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`.
 
 ## State providers
@@ -387,7 +389,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `#overlay` | `{ loading: boolean }` | Content of the overlay in `loaderMode="overlay"`. Always rendered; `loading` is `true` while a reload keeps the rows on screen. |
 | `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void> }` | Pager. Rendered only when the provider has offset pagination. |
 
-Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1 and reloads once.
+Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1, sets a keyset cursor back to `null`, and reloads once.
 
 The page lives in the state provider under the reserved key `page`:
 

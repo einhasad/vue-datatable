@@ -21,6 +21,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
 
 ### Fixed
+- A sort or filter change resets the keyset cursor to `null` before the reload, not only the offset page. Before, a "load more" list kept its cursor and appended the next page of the newly sorted or filtered result.
 - The page stored in the state provider is restored before the first load. Before, the Grid always opened page 1 while the URL or `localStorage` still said `page=3`.
 - A change of `page` in the state provider (browser back and forward, or `stateProvider.setValue('page', ...)`) loads that page; before it was ignored. A page change the Grid makes itself still loads once.
 - `useFilterField` accepts `filterName` as a string, ref or getter and follows it. Before, the name was read once at setup, so a filter cell reused for another column kept writing the old filter.

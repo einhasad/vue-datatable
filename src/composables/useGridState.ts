@@ -5,7 +5,8 @@ import type {
   SortState,
   SortOrder,
   PaginationInfo,
-  OffsetPaginationState
+  OffsetPaginationState,
+  KeysetPaginationState
 } from '../types'
 import type { StateProvider } from '../state/StateProvider'
 import { firstFilterValue } from '../state/stateCore'
@@ -58,6 +59,10 @@ function toPageNumber(stored: string): number | null {
 
 function safeGetOffsetPagination<T>(dp: DataProvider<T>): OffsetPaginationState | null {
   try { return dp.getOffsetPagination() } catch { return null }
+}
+
+function safeGetKeysetPagination<T>(dp: DataProvider<T>): KeysetPaginationState | null {
+  try { return dp.getKeysetPagination() } catch { return null }
 }
 
 export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateReturn<T> {
@@ -147,7 +152,15 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     refresh().catch(() => {})
   }
 
+  function resetKeysetCursor(): void {
+    const keyset = safeGetKeysetPagination(dataProvider)
+    if (keyset && keyset.cursor !== null) {
+      dataProvider.setKeysetPagination({ ...keyset, cursor: null })
+    }
+  }
+
   function resetToFirstPage(): void {
+    resetKeysetCursor()
     const current = safeGetOffsetPagination(dataProvider)
     if (current && current.page !== 1) {
       dataProvider.setOffsetPagination({ ...current, page: 1 })
@@ -194,6 +207,7 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
       if (sortChanged) applyStateSort(current?.sort ?? null)
       if (statePageChanged) {
         appliedStatePage = current.page
+        if (filtersChanged || sortChanged) resetKeysetCursor()
         if (applyStatePage(current.page) || filtersChanged || sortChanged) refresh().catch(() => {})
       } else if (filtersChanged || sortChanged) {
         resetToFirstPage()
