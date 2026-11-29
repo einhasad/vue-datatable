@@ -189,9 +189,9 @@ export function useInfiniteScroll<T>(
     return Promise.resolve()
   }
 
-  function retry(): Promise<void> {
-    if (failedStep === 'reload') return settled(loadFirstPage())
-    if (failedStep === 'more') return settled(nextPage())
+  function repeatFailedStep(): Promise<void> {
+    if (failedStep === 'reload') return loadFirstPage().then(() => {})
+    if (failedStep === 'more') return nextPage()
     return Promise.resolve()
   }
 
@@ -208,6 +208,7 @@ export function useInfiniteScroll<T>(
     load: loadFirstPage,
     refresh,
     loadMore: providerLoadMore,
+    retry: repeatFailedStep,
     isLoading: () => loadingFirst.value,
     getCurrentItems: () => items.value,
     getError: () => lastError.value,
@@ -229,7 +230,7 @@ export function useInfiniteScroll<T>(
     loadMore: () => settled(providerLoadMore()),
     loadEarlier,
     reload: () => settled(loadFirstPage()),
-    retry,
+    retry: () => settled(repeatFailedStep()),
     loading: computed(() => loadingFirst.value),
     loadingMore: computed(() => loadingNext.value),
     error: computed(() => lastError.value),

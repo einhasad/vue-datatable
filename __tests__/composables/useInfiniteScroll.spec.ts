@@ -487,6 +487,55 @@ describe('useInfiniteScroll: failures', () => {
     await scroll.dataProvider.refresh()
     await expect(scroll.dataProvider.loadMore?.()).rejects.toThrow('more failed')
   })
+
+  it('the provider-level retry repeats the failed page, rejects while it keeps failing and keeps the rows', async () => {
+    const all = makeRows(30)
+    const loadFn = vi.fn()
+      .mockResolvedValueOnce({ items: all.slice(0, 10), pagination: { totalItems: 30 } })
+      .mockRejectedValueOnce(new Error('page 2 failed'))
+      .mockRejectedValueOnce(new Error('page 2 failed again'))
+      .mockResolvedValueOnce({ items: all.slice(10, 20), pagination: { totalItems: 30 } })
+    const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    await scroll.reload()
+    await scroll.loadMore()
+
+    await expect(scroll.dataProvider.retry?.()).rejects.toThrow('page 2 failed again')
+    expect(ids(scroll.items.value)).toEqual(range(1, 10))
+    expect(scroll.error.value?.message).toBe('page 2 failed again')
+
+    await scroll.dataProvider.retry?.()
+
+    expect(loadFn.mock.calls.map(call => (call[2] as OffsetPaginationState).page)).toEqual([1, 2, 2, 2])
+    expect(ids(scroll.items.value)).toEqual(range(1, 20))
+    expect(scroll.error.value).toBeNull()
+  })
+
+  it('the provider-level retry starts over when the first page failed', async () => {
+    const loadFn = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'))
+      .mockResolvedValueOnce({ items: makeRows(3) })
+    const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    await scroll.reload()
+
+    await expect(scroll.dataProvider.retry?.()).rejects.toThrow('still offline')
+    await scroll.dataProvider.retry?.()
+
+    expect(ids(scroll.items.value)).toEqual([1, 2, 3])
+    expect(scroll.error.value).toBeNull()
+  })
+
+  it('the provider-level retry resolves without a request when nothing failed', async () => {
+    const { provider, loadFn } = offsetServer(25)
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    await scroll.reload()
+
+    await scroll.dataProvider.retry?.()
+
+    expect(loadFn).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useInfiniteScroll: the provider it returns', () => {
@@ -940,6 +989,118 @@ describe('useInfiniteScroll: inside a Grid', () => {
     expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
     expect(rowIds(wrapper)).toEqual(range(1, 10))
     expect(scroll.error.value).toBeNull()
+  })
+
+  describe('retry of the #error slot', () => {
+    interface ErrorScope {
+      error: Error
+      retry: () => Promise<void>
+    }
+
+    const errorSlot = ({ error, retry }: ErrorScope): ReturnType<typeof h> => h('p', { class: 'failure' }, [
+      error.message,
+      h('button', { type: 'button', class: 'retry', onClick: () => { void retry() } }, 'Retry'),
+    ])
+
+    function mountWithRetry(dataProvider: unknown): ReturnType<typeof mount> {
+      return mount(Grid as never, {
+        props: { dataProvider, columns },
+        slots: {
+          pagination: ({ loadMore }: { loadMore: () => Promise<void> }) => h('button', { class: 'more', onClick: loadMore }, 'Load more'),
+          error: errorSlot,
+        },
+      }) as ReturnType<typeof mount>
+    }
+
+    it('asks for the failed next page again and keeps the loaded rows', async () => {
+      const all = makeRows(30)
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce({ items: all.slice(0, 10), pagination: { totalItems: 30 } })
+        .mockResolvedValueOnce({ items: all.slice(10, 20), pagination: { totalItems: 30 } })
+        .mockRejectedValueOnce(new Error('page 3 failed'))
+        .mockResolvedValueOnce({ items: all.slice(20, 30), pagination: { totalItems: 30 } })
+      const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+      const wrapper = mountWithRetry(scroll.dataProvider)
+      await flushPromises()
+      await wrapper.find('.more').trigger('click')
+      await flushPromises()
+      await wrapper.find('.more').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.failure').text()).toContain('page 3 failed')
+      expect(rowIds(wrapper)).toEqual(range(1, 20))
+
+      await wrapper.find('.retry').trigger('click')
+      await flushPromises()
+
+      expect(loadFn.mock.calls.map(call => (call[2] as OffsetPaginationState).page)).toEqual([1, 2, 3, 3])
+      expect(rowIds(wrapper)).toEqual(range(1, 30))
+      expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+      expect(wrapper.emitted('loaded')).toHaveLength(3)
+      expect(wrapper.emitted('error')).toHaveLength(1)
+    })
+
+    it('asks for the same cursor again in keyset mode', async () => {
+      const all = makeRows(30)
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce({ items: all.slice(0, 10), keyset: { cursor: [10], hasNextPage: true } })
+        .mockRejectedValueOnce(new Error('page 2 failed'))
+        .mockResolvedValueOnce({ items: all.slice(10, 20), keyset: { cursor: [20], hasNextPage: true } })
+      const provider = new CallbackDataProvider<Row>({ loadFn, keysetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'keyset', pageSize: 10 })
+      const wrapper = mountWithRetry(scroll.dataProvider)
+      await flushPromises()
+      await wrapper.find('.more').trigger('click')
+      await flushPromises()
+
+      await wrapper.find('.retry').trigger('click')
+      await flushPromises()
+
+      expect(loadFn.mock.calls.map(call => (call[1] as KeysetPaginationState).cursor)).toEqual([null, [10], [10]])
+      expect(rowIds(wrapper)).toEqual(range(1, 20))
+      expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+    })
+
+    it('keeps the rows and shows the new failure when the page fails again', async () => {
+      const all = makeRows(30)
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce({ items: all.slice(0, 10), pagination: { totalItems: 30 } })
+        .mockRejectedValueOnce(new Error('page 2 failed'))
+        .mockRejectedValueOnce(new Error('page 2 failed again'))
+      const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+      const wrapper = mountWithRetry(scroll.dataProvider)
+      await flushPromises()
+      await wrapper.find('.more').trigger('click')
+      await flushPromises()
+
+      await wrapper.find('.retry').trigger('click')
+      await flushPromises()
+
+      expect(rowIds(wrapper)).toEqual(range(1, 10))
+      expect(wrapper.find('.failure').text()).toContain('page 2 failed again')
+      expect(wrapper.emitted('error')).toEqual([[new Error('page 2 failed')], [new Error('page 2 failed again')]])
+      expect(wrapper.emitted('loaded')).toHaveLength(1)
+    })
+
+    it('starts over when it was the first page that failed', async () => {
+      const loadFn = vi.fn()
+        .mockRejectedValueOnce(new Error('first page failed'))
+        .mockResolvedValueOnce({ items: makeRows(10), pagination: { totalItems: 30 } })
+      const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+      const wrapper = mountWithRetry(scroll.dataProvider)
+      await flushPromises()
+      expect(wrapper.find('.grid').attributes('data-loaded')).toBe('true')
+
+      await wrapper.find('.retry').trigger('click')
+      await flushPromises()
+
+      expect(loadFn.mock.calls.map(call => (call[2] as OffsetPaginationState).page)).toEqual([1, 1])
+      expect(rowIds(wrapper)).toEqual(range(1, 10))
+      expect(wrapper.find('[data-qa="grid-error"]').exists()).toBe(false)
+      expect(wrapper.emitted('loaded')).toHaveLength(1)
+    })
   })
 
   it('is not interrupted by the next tick of the Grid', async () => {

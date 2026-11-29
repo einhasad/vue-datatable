@@ -189,7 +189,18 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   }
 
   function retry(): Promise<void> {
+    if (dataProvider.retry) return reportProviderStep(repeatFailedLoad)
     return refresh().then(() => {}, () => {})
+  }
+
+  async function repeatFailedLoad(): Promise<void> {
+    try {
+      await dataProvider.retry!()
+      gridLoadError.value = null
+    } catch (reason) {
+      gridLoadError.value = toError(reason)
+      throw reason
+    }
   }
 
   function handleSort(field: string, order: SortOrder): void {
@@ -245,11 +256,11 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     await refresh()
   }
 
-  async function appendThroughProvider(append: () => Promise<void>): Promise<void> {
+  async function reportProviderStep(step: () => Promise<void>): Promise<void> {
     const rowsBefore = dataProvider.getCurrentItems()
     const countBefore = rowsBefore.length
     try {
-      await append()
+      await step()
       const rows = dataProvider.getCurrentItems()
       if (rows !== rowsBefore || rows.length !== countBefore) emit('loaded')
     } catch (reason) {
@@ -261,7 +272,7 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
 
   function loadMore(): Promise<void> {
     if (dataProvider.isLoading() || !hasMore.value) return Promise.resolve()
-    if (dataProvider.loadMore) return appendThroughProvider(() => dataProvider.loadMore!())
+    if (dataProvider.loadMore) return reportProviderStep(() => dataProvider.loadMore!())
     const offset = keysetState.value ? null : safeGetOffsetPagination(dataProvider)
     const nextPage = offset ? handleSetPage(offset.page + 1) : refresh()
     return nextPage.then(() => {}, () => {})

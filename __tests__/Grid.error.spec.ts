@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type VNode } from 'vue'
 import { Grid, CallbackDataProvider } from '../src/index'
-import type { Column, LoadResult } from '../src/index'
+import type { Column, DataProvider, LoadResult } from '../src/index'
 import { withoutGetError } from './helpers'
 
 interface TestItem {
@@ -177,6 +177,85 @@ describe('Grid #error slot', () => {
     providerError.value = null
     await flushPromises()
     expect(wrapper.find('.grid-error').exists()).toBe(false)
+  })
+})
+
+describe('Grid #error slot: a provider with its own retry()', () => {
+  function providerWithRetry(retry: () => Promise<void>): { dataProvider: DataProvider<TestItem>; refresh: ReturnType<typeof vi.spyOn> } {
+    const source = scriptedProvider([new Error('boom'), [{ id: 1, name: 'Alice' }]])
+    const refresh = vi.spyOn(source, 'refresh')
+    return { dataProvider: Object.assign(source, { retry }), refresh }
+  }
+
+  it('asks the provider to repeat its failed load instead of reloading', async () => {
+    const retry = vi.fn(() => Promise.resolve())
+    const { dataProvider, refresh } = providerWithRetry(retry)
+    const wrapper = mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot })
+    await flushPromises()
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('emits loaded when the retry changed the rows and nothing when it did not', async () => {
+    const { dataProvider } = providerWithRetry(() => Promise.resolve())
+    const wrapper = mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot })
+    await flushPromises()
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('loaded')).toBeUndefined()
+
+    dataProvider.retry = () => dataProvider.load().then(() => {})
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
+    expect(wrapper.emitted('loaded')).toHaveLength(1)
+  })
+
+  it('emits error and does not reject when the provider retry rejects', async () => {
+    const { dataProvider } = providerWithRetry(() => Promise.reject(new Error('still down')))
+    let retried: Promise<void> | undefined
+    const wrapper = mount(Grid<TestItem>, {
+      props: { dataProvider, columns },
+      slots: { error: (scope: ErrorScope) => h('button', { class: 'again', onClick: () => { retried = scope.retry() } }) },
+    })
+    await flushPromises()
+
+    await wrapper.find('.again').trigger('click')
+
+    await expect(retried).resolves.toBeUndefined()
+    expect(wrapper.emitted('error')).toEqual([[new Error('boom')], [new Error('still down')]])
+  })
+})
+
+describe('Grid #error slot: a provider with retry() and without getError()', () => {
+  it('drops the error when the retry resolves and shows the new failure when it rejects', async () => {
+    const source = scriptedProvider([new Error('boom')])
+    const retry = vi.fn()
+      .mockRejectedValueOnce(new Error('still down'))
+      .mockImplementationOnce(() => {
+        source.setRows([{ id: 1, name: 'Alice' }])
+        return Promise.resolve()
+      })
+    const dataProvider: DataProvider<TestItem> = { ...withoutGetError(source), retry }
+    const wrapper = mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot })
+    await flushPromises()
+    expect(wrapper.find('.my-error__text').text()).toBe('boom')
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.my-error__text').text()).toBe('still down')
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+    expect(wrapper.findAll('tr.grid-row')).toHaveLength(1)
   })
 })
 

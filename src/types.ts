@@ -148,6 +148,11 @@ export interface DataProvider<T = unknown> {
    * Rejects when the page fails.
    */
   loadMore?(): Promise<void>
+  /**
+   * Optional: repeats the load that failed last and does nothing when none has. When a provider has it,
+   * `retry` of the Grid's `#error` slot calls it instead of `refresh()`. Rejects when the load fails again.
+   */
+  retry?(): Promise<void>
 
   // --- Keyset (cursor) pagination ---
   /** Set keyset pagination cursor + pageSize. Throws if provider doesn't support it. */

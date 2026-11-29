@@ -1076,7 +1076,8 @@ await dataProvider.refresh()</code></pre>
           appears above the rows the grid already has. Untick it and press "Try again". The error comes from the
           provider: <code>CallbackDataProvider</code> and <code>ElasticSearchDataProvider</code> keep the failure of
           their latest load in <code>getError()</code>, also for a <code>provider.refresh()</code> you call yourself,
-          and the error goes away when a later load or a silent refresh succeeds.
+          and the error goes away when a later load or a silent refresh succeeds. <code>retry</code> reloads; for
+          the provider of <code>useInfiniteScroll</code> it asks for the failed page again and keeps the loaded rows.
         </p>
         <ExampleFrame
           file="ErrorStateExample.vue"

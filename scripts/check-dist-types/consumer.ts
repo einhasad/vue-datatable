@@ -198,6 +198,12 @@ export const scrollRows: Repo[] = scroll.items.value
 
 export const scrollMore: Promise<void> = scroll.loadMore()
 
+export const scrollProviderRetry: Promise<void> | undefined = scroll.dataProvider.retry?.()
+
+export const providerWithOwnRetry: DataProvider<Repo> = Object.assign(new ArrayDataProvider<Repo>({ items: [] }), {
+  retry: (): Promise<void> => Promise.resolve()
+})
+
 // @ts-expect-error mode is required
 export const scrollWithoutMode = useInfiniteScroll(provider, { pageSize: 20 })
 
