@@ -57,6 +57,10 @@ export type {
 } from './composables/useFilterField'
 export { useRowState } from './composables/useRowState'
 export type { UseRowStateOptions, UseRowStateReturn } from './composables/useRowState'
+export { useRowSelection } from './composables/useRowSelection'
+export type { UseRowSelectionOptions, UseRowSelectionReturn } from './composables/useRowSelection'
+export { selectionColumn } from './selectionColumn'
+export type { SelectionColumnOptions } from './selectionColumn'
 
 // Dependency Injection
 export { provideGridState, useGridState } from './gridState'

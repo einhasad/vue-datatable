@@ -29,6 +29,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- Bulk row selection: `useRowSelection({ dataProvider })` returns `selectedKeys`, `allOnPageSelected`, `someOnPageSelected`, `isSelected`, `toggle`, `togglePage`, `clear` and the `rowStateProvider` that holds the selection (the `selected` flag of the existing row state). `selectionColumn(selection)` returns a checkbox column with a "select all on this page" header checkbox (indeterminate for a partly selected page) and accessible names. Types `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions` are exported.
 - Test hooks, all additive: `PagePagination` buttons and summary carry `data-qa` (`grid-page-prev`, `grid-page-next`, `grid-page-<number>`, `grid-pagination-summary`); header, filter, body and footer cells carry `data-column-key` (the column `key`, else its `sort` field); the sort button carries `data-qa="sort-<field>"`. `getColumnKey(column)` is exported.
 - `rowDataQa: 'index' | 'key'` prop on `Grid` and `GridTable`. `'key'` builds the row's `data-qa` from the row key (`row-42`) instead of its position. The default `'index'` keeps `row-0`, `row-1`, ...
 - `useGridState({ required: true })` and `useGridDataProvider<T>({ required: true })` return a non-optional provider and throw a descriptive error when there is none. Without the option both return `undefined` outside a Grid, as before.
@@ -49,6 +50,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - The column filter input shows one focus ring (on `.grid-search-input-wrap`) even when the page has its own global `:focus-visible` outline.
 
 ### Demo site
+- Mass Action example uses `useRowSelection()` and `selectionColumn()` instead of its hand-written checkbox column, and gains a "select all on this page" checkbox.
 - Infinite Scroll example keeps the visible rows in place when its 100-row window slides forward, so reaching the bottom loads one page instead of jumping.
 - Filter inputs show a single focus ring in the demo theme.
 

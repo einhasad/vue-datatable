@@ -400,6 +400,14 @@
   transition: opacity 120ms ease-out, background-color 120ms ease-out;
 }
 
+.grid-select-checkbox {
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
 .grid-chevron-spacer {
   display: inline-block;
   width: 1.5rem;

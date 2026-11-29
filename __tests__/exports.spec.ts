@@ -26,6 +26,8 @@ const runtimeExports = [
   'getColumnLabel',
   'getFooterComponent',
   'getColumnKey',
+  'useRowSelection',
+  'selectionColumn',
   'getFooterContent',
   'getFooterOptions',
   'getRowOptions',

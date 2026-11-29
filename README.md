@@ -35,6 +35,7 @@ import '@einhasad-vue/datatable-vue/grid-default-styles.css'
 - [Columns](#columns)
 - [Rendering HTML (security)](#rendering-html-security)
 - [Expandable rows](#expandable-rows)
+- [Row selection](#row-selection)
 - [Accessibility](#accessibility)
 - [Test hooks](#test-hooks)
 - [API surface](#api-surface)
@@ -733,12 +734,66 @@ const columns: Column<Folder>[] = [{ key: 'name', label: 'Name', expandToggle: t
 
 Inside custom cell components, `useRowState()` reads and changes the same row flags (`isExpanded`, `toggleExpanded`, `get`, `set`, `toggle`, `delete`, `entries`, `clear`). The third argument of `column.component` is a `RowContext` (`depth`, `rowKey`, `isExpanded`, `isExpandable`, `toggle`, `rowState`).
 
+## Row selection
+
+`useRowSelection()` keeps a set of selected row keys and `selectionColumn()` turns it into a checkbox column with a "select all on this page" header:
+
+```vue
+<template>
+  <p>{{ selection.selectedKeys.value.length }} selected</p>
+  <button type="button" :disabled="selection.selectedKeys.value.length === 0" @click="archiveSelected">Archive</button>
+  <Grid :data-provider="provider" :columns="columns" :row-state-provider="selection.rowStateProvider" />
+</template>
+
+<script setup lang="ts">
+import { Grid, ArrayDataProvider, selectionColumn, useRowSelection, type Column } from '@einhasad-vue/datatable-vue'
+
+interface User { id: number; name: string }
+
+const provider = new ArrayDataProvider<User>({ items: [{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }] })
+
+const selection = useRowSelection({ dataProvider: provider })
+
+const columns: Column<User>[] = [
+  selectionColumn(selection, { rowLabel: (user) => `Select ${user.name}` }),
+  { key: 'name', label: 'Name' }
+]
+
+function archiveSelected(): void {
+  const ids = new Set(selection.selectedKeys.value)
+  provider.setAllItems(provider.getAllItems().filter(user => !ids.has(user.id)))
+  selection.clear()
+}
+</script>
+```
+
+`useRowSelection({ dataProvider, rowKey?, rowStateProvider?, flag? })` returns:
+
+| Member | Meaning |
+|--------|---------|
+| `selectedKeys` | `ComputedRef<RowKey[]>`: keys of every selected row, on all pages. |
+| `allOnPageSelected` | `ComputedRef<boolean>`: every row the provider shows now is selected (`false` for an empty page). |
+| `someOnPageSelected` | `ComputedRef<boolean>`: some, but not all, rows of the page are selected (the header checkbox is indeterminate). |
+| `isSelected(item)` | Whether this row is selected. |
+| `toggle(item, selected?)` | Flip one row, or set it with `selected`. |
+| `togglePage(selected?)` | Select every row of the current page, or clear the page when all of it is selected already; `selected` sets it explicitly. Other pages keep their selection. |
+| `clear()` | Remove the whole selection. |
+| `rowKeyOf(item)` | The key the selection uses for a row. |
+| `rowStateProvider` | The `RowStateProvider` that holds the selection; pass it to `<Grid :row-state-provider>` so `RowContext.rowState.get('selected')` and `useRowState()` see the same flags. |
+
+- The selection is the `selected` flag of a `RowStateProvider` (`flag` renames it), keyed by row key: it survives paging, sorting and filtering. Without `rowStateProvider` the composable creates an `InMemoryRowStateProvider`.
+- `rowKey` defaults to `item.id`; when the Grid uses `:row-key` or `rowKeyField`, give the selection the same resolver. A row without a key cannot be selected.
+- Keys of rows that no longer exist stay selected until you call `clear()`, so clear after a bulk action.
+- `selectionColumn(selection, { key?, headerLabel?, rowLabel? })` returns a normal `Column` (`key` defaults to `'select'`). The checkboxes are `<input type="checkbox" class="grid-select-checkbox">` with `data-qa="grid-select-all"` (header) and `data-qa="grid-select-row"` (rows). Their accessible names default to "Select all rows on this page" and "Select row {key}"; pass `headerLabel` and `rowLabel` for names in your language and with the row's title.
+- A click on a row checkbox does not trigger `onRowClick`.
+
 ## Accessibility
 
 - Sort controls are `<button type="button" class="grid-sort-link">`; sortable header cells carry `aria-sort` (`ascending` / `descending` / `none`).
 - `PagePagination` renders `<nav aria-label="Pagination">` with `<button type="button">` controls, `aria-current="page"` on the current page, and disabled "Previous page" / "Next page" buttons at the edges.
 - Filter inputs and selects are named `Filter by {column label}`. Components you register in `filterComponents` name their own controls.
 - Rows with `onRowClick` and cells with `action` are focusable and activate on Enter/Space.
+- `selectionColumn()` renders native checkboxes with an accessible name each; the header checkbox is `indeterminate` while part of the page is selected.
 - The loader, the loading overlay, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
 - The grid root carries `aria-busy="true"` while it loads and before its first load has finished.
 - The `#error` slot renders inside a `role="alert"` container.
@@ -757,6 +812,7 @@ Stable attributes for end-to-end and component tests, so a test does not depend 
 | Sort button | `data-qa="sort-<column.sort>"` |
 | Loading row / overlay / error | `data-qa="grid-loading"`, `data-qa="grid-overlay"`, `data-qa="grid-error"` |
 | Expand chevron | `data-qa="grid-chevron"` |
+| `selectionColumn()` checkboxes | `data-qa="grid-select-all"` (header), `data-qa="grid-select-row"` (rows) |
 | `PagePagination` | `data-qa="grid-page-prev"`, `grid-page-next`, `grid-page-<number>` on the buttons, `grid-pagination-summary` on the summary, `grid-items-total` on the total inside it |
 
 ```ts
@@ -782,10 +838,11 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Data providers | `ArrayDataProvider`, `CallbackDataProvider`, `ElasticSearchDataProvider`, `DefaultElasticResponseAdapter` |
 | State providers | `InMemoryStateProvider`, `QueryParamsStateProvider`, `LocalStorageStateProvider`, `HashStateProvider` |
 | Row state | `InMemoryRowStateProvider`, `rowStateInjectionKey` |
-| Composables | `useFilterField`, `useRowState` |
+| Composables | `useFilterField`, `useRowState`, `useRowSelection` |
+| Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

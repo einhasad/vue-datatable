@@ -1068,10 +1068,12 @@ await dataProvider.refresh()</code></pre>
       >
         <h2>Mass Action / Selection</h2>
         <p>
-          The same <code>RowStateProvider</code> primitive that drives expansion handles arbitrary
-          per-row flags. Here a checkbox column uses <code>RowContext.rowState.toggle('selected')</code>;
-          the toolbar reads <code>rowState.entries('selected')</code> for bulk actions. Selection
-          persists across pagination — keyed by row id, not position.
+          <code>useRowSelection({ dataProvider })</code> keeps the selected row keys and
+          <code>selectionColumn(selection)</code> adds the checkbox column with a "select all on this page"
+          header. The toolbar reads <code>selection.selectedKeys</code> for bulk actions and calls
+          <code>selection.clear()</code>. The selection is the <code>selected</code> flag of a
+          <code>RowStateProvider</code>, the same primitive that drives expansion, so it persists across
+          pagination — keyed by row id, not position.
         </p>
         <ExampleFrame
           file="MassActionExample.vue"
