@@ -327,7 +327,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `rowOptions` | `(model: T) => RowOptions` | | Attributes for each `<tr>` (`class`, `style`, `data-*`, ...). |
 | `onRowClick` | `(model: T) => void` | | Row click handler. Rows become focusable (`tabindex="0"`) and activate on Enter/Space. |
 | `showLoader` | `boolean` | `true` | Show the loading row while the provider loads. |
-| `showFooter` | `boolean` | `true` | Show the column footer row (`<tfoot>`) built from `column.footer`. It renders only when at least one visible column has a `footer`, and not while the loader shows. |
+| `showFooter` | `boolean` | `true` | Show the column footer row (`<tfoot>`) built from `column.footer` / `column.footerComponent`. It renders only when at least one visible column has one of them, and not while the loader shows. |
 | `emptyText` | `string` | `'No results found'` | Text of the empty state (override the whole thing with `#empty`). |
 | `autoLoad` | `boolean` | `true` | Call `dataProvider.refresh()` on mount. |
 | `rowKeyField` | `string` | `'id'` | Item field used as the row `:key`, and as the row-state key when `rowKey` is not set. |
@@ -372,7 +372,8 @@ interface Column<T = any> {
   show?: (model: T) => boolean                                    // per-cell visibility
   showColumn?: boolean | (() => boolean)                          // column visibility
   component?: (model: T, index: number, rowContext?: RowContext) => ComponentOptions
-  footer?: (models: T[]) => string                                // footer aggregation
+  footer?: (models: T[]) => string                                // footer aggregation (plain text)
+  footerComponent?: (models: T[]) => ComponentOptions             // footer rendered as a component; wins over `footer`
   footerOptions?: (models: T[]) => Record<string, unknown>        // footer cell attributes
   action?: (model: T) => void                                     // cell click handler (cell becomes focusable)
   sort?: string                                                   // sort field (omit = not sortable)
@@ -390,6 +391,7 @@ interface Filter {
 
 - `index` is the visual row index (expanded child rows count).
 - Cell values, `value()` results and footers render as **plain text**. `null`/`undefined` render empty, a `Date` renders as `toISOString()`.
+- For a formatted footer (a bold total, a link) return `ComponentOptions` from `footerComponent`, for example `footerComponent: (rows) => ({ is: 'b', content: String(rows.length) })`. It receives the current items like `footer` does and is used instead of `footer` when a column has both.
 - The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Other types render an empty cell; use `#searchRow` or `useFilterField()` for them. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
 
 ### Cell components
@@ -555,7 +557,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Row state | `InMemoryRowStateProvider`, `rowStateInjectionKey` |
 | Composables | `useFilterField`, `useRowState` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
-| Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterOptions`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
+| Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
 | Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:

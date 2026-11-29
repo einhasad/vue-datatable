@@ -8,6 +8,7 @@ import {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
   mergeClasses,
   normalizeStyle,
@@ -367,6 +368,21 @@ describe('utils', () => {
         footer: vi.fn().mockReturnValue(undefined)
       } as unknown as Column
       expect(getFooterContent(column, [])).toBe('')
+    })
+  })
+
+  describe('getFooterComponent', () => {
+    it('returns null when the column has no footerComponent', () => {
+      expect(getFooterComponent({ footer: () => 'x' } as Column, [])).toBeNull()
+    })
+
+    it('returns the options from footerComponent, called with the items', () => {
+      const options: ComponentOptions = { is: 'b', content: 'Total: 2' }
+      const column = { footerComponent: vi.fn().mockReturnValue(options) } as unknown as Column
+      const models = [{ id: 1 }, { id: 2 }]
+
+      expect(getFooterComponent(column, models)).toBe(options)
+      expect(column.footerComponent).toHaveBeenCalledWith(models)
     })
   })
 

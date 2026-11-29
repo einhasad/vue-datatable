@@ -148,7 +148,11 @@
             class="grid-footer-cell"
             v-bind="buildAttributes(getFooterOptions(column, items))"
           >
-            <span>{{ getFooterContent(column, items) }}</span>
+            <DynamicComponent
+              v-if="column.footerComponent"
+              :options="getFooterComponent(column, items)!"
+            />
+            <span v-else>{{ getFooterContent(column, items) }}</span>
           </td>
         </tr>
       </tfoot>
@@ -168,6 +172,7 @@ import {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
   buildAttributes
 } from './utils'
@@ -326,7 +331,7 @@ const visibleColumns = computed(() => {
 })
 
 const hasFooter = computed(() => {
-  return visibleColumns.value.some(column => column.footer)
+  return visibleColumns.value.some(column => column.footer ?? column.footerComponent)
 })
 
 const hasFilterColumns = computed(() => {

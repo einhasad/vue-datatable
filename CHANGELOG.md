@@ -11,6 +11,9 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 ### Security
 - `buildAttributes` stores a `__proto__` key as an own attribute instead of replacing the result object's prototype.
 
+### Added
+- `column.footerComponent: (models) => ComponentOptions` renders a footer cell as a component (for example a bold total); since 0.5.0 `footer` is plain text. It wins over `footer` on the same column, and a column with only `footerComponent` shows the footer row. The helper `getFooterComponent(column, models)` is exported next to `getFooterContent`.
+
 ## [0.5.1] - 2026-11-27
 
 ### Fixed

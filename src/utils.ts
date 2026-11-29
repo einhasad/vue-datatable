@@ -126,6 +126,14 @@ export function getFooterContent<T = unknown>(column: Column<T>, models: T[]): s
   return ''
 }
 
+export function getFooterComponent<T = unknown>(column: Column<T>, models: T[]): ComponentOptions | null {
+  if (column.footerComponent) {
+    return column.footerComponent(models)
+  }
+
+  return null
+}
+
 /**
  * Get footer options (classes, styles, attributes)
  */

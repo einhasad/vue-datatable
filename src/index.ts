@@ -90,6 +90,7 @@ export {
   getCellOptions,
   getRowOptions,
   getFooterContent,
+  getFooterComponent,
   getFooterOptions,
   buildAttributes,
   mergeClasses,

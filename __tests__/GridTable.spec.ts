@@ -500,6 +500,60 @@ describe('GridTable', () => {
     })
   })
 
+  describe('footer component', () => {
+    it('renders footerComponent as an element, so a total can be bold', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: (ms) => ({ is: 'b', props: { class: 'total' }, content: `Total ${ms.length}` }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      const total = wrapper.find('tfoot td.grid-footer-cell b.total')
+      expect(total.exists()).toBe(true)
+      expect(total.text()).toBe('Total 2')
+    })
+
+    it('shows the footer row when a column has only footerComponent', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name' },
+        { key: 'status', label: 'Status', footerComponent: () => ({ is: 'strong', content: 'Sum' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      const cells = wrapper.findAll('tfoot td.grid-footer-cell')
+      expect(cells).toHaveLength(2)
+      expect(cells[0].text()).toBe('')
+      expect(cells[1].find('strong').text()).toBe('Sum')
+    })
+
+    it('prefers footerComponent over footer on the same column', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footer: () => 'plain', footerComponent: () => ({ is: 'b', content: 'bold' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.find('tfoot td.grid-footer-cell').text()).toBe('bold')
+    })
+
+    it('renders footerComponent content as text, not HTML', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: () => ({ is: 'b', content: '<em>Total</em>' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.find('tfoot em').exists()).toBe(false)
+      expect(wrapper.find('tfoot b').text()).toBe('<em>Total</em>')
+    })
+
+    it('hides the footer row with showFooter false', () => {
+      const columns: Column<TestItem>[] = [
+        { key: 'name', label: 'Name', footerComponent: () => ({ is: 'b', content: 'bold' }) }
+      ]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id', showFooter: false } })
+
+      expect(wrapper.find('tfoot').exists()).toBe(false)
+    })
+  })
+
   describe('undefined row key dev warning', () => {
     afterEach(() => {
       vi.unstubAllEnvs()

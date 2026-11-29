@@ -352,7 +352,7 @@
                 <td><code>showFooter</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Renders the column footer row (<code>&lt;tfoot&gt;</code>) when at least one visible column defines <code>footer</code>. Set <code>false</code> to hide it.</td>
+                <td>Renders the column footer row (<code>&lt;tfoot&gt;</code>) when at least one visible column defines <code>footer</code> or <code>footerComponent</code>. Set <code>false</code> to hide it.</td>
               </tr>
               <tr>
                 <td><code>emptyText</code></td>
@@ -575,6 +575,11 @@
                 <td><code>footer</code></td>
                 <td><code>(models: T[]) =&gt; string</code></td>
                 <td>Footer cell text for the current items; any column with <code>footer</code> shows the footer row.</td>
+              </tr>
+              <tr>
+                <td><code>footerComponent</code></td>
+                <td><code>(models: T[]) =&gt; ComponentOptions</code></td>
+                <td>Footer cell rendered as a component, for example a bold total. Used instead of <code>footer</code> when a column has both.</td>
               </tr>
               <tr>
                 <td><code>footerOptions</code></td>
@@ -894,6 +899,7 @@ await dataProvider.refresh()</code></pre>
           progress bars, and formatted text. The <code>component</code> function returns a
           <code>ComponentOptions</code> descriptor; the library handles mounting. Values and <code>content</code>
           render as plain text; for trusted, sanitized HTML pass <code>props: { innerHTML }</code> on a native element.
+          The footer row uses <code>footerComponent</code> the same way to show bold totals.
         </p>
         <ExampleFrame
           file="CustomColumnsExample.vue"
