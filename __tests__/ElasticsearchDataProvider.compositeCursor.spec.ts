@@ -624,6 +624,22 @@ describe('ElasticSearchDataProvider: composite cursor reset', () => {
     expect(sentAfter()).toBeUndefined()
   })
 
+  it('getRequestBody only reads the state: the cursor is still in it until the next load drops it', async () => {
+    const { provider, stateProvider } = setup()
+    await provider.load()
+    await provider.nextCompositePage()
+    stateProvider.setFilter('status', 'open')
+
+    const before = (provider.getRequestBody() as ElasticQuery).aggs?.by_part as { composite: { after?: AfterKey } }
+    expect(before.composite.after).toEqual({ part: 'b' })
+    expect(stateProvider.getValue('after-by_part')).not.toBeNull()
+
+    await provider.load()
+
+    const after = (provider.getRequestBody() as ElasticQuery).aggs?.by_part as { composite: { after?: AfterKey } }
+    expect(after.composite.after).toBeUndefined()
+  })
+
   it('drops the cursor when the sort changes', async () => {
     const { provider, stateProvider, sentAfter } = setup()
     await provider.load()
