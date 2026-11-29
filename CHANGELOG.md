@@ -11,7 +11,16 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 ### Security
 - `buildAttributes` stores a `__proto__` key as an own attribute instead of replacing the result object's prototype.
 
+### Changed
+- **Breaking: filter values are `string | string[]`** (exported as `FilterValue`). `StateProvider.getFilter()`, `getValue()`, `getAllFilters()`, `getAllValues()` and `state.filters` return `string | string[]`, the setters accept it, and `LoadOptions.searchParams` (the first argument of `CallbackDataProvider`'s `loadFn`) is `Record<string, string | string[]>`. What to do:
+  - Code that reads a filter as a string must narrow it: `const first = Array.isArray(value) ? value[0] : value`. A `loadFn` that spreads `searchParams` into `URLSearchParams` must append array entries one by one (see the README example).
+  - A custom `StateProvider` must store an array as given and return it whole. It still compiles with string-typed methods, but multi-value inputs lose values until it is updated.
+  - `QueryParamsStateProvider` returns every value of a repeated query param (`?search-status=a&search-status=b` gives `['a', 'b']`), also when it re-reads the URL after a route change; before it kept only the first. If you repaired this by reading `router.currentRoute.value.query` yourself, remove that code.
+  - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
+
 ### Added
+- Multi-value filters: `InMemoryStateProvider`, `QueryParamsStateProvider` (repeated query param), `HashStateProvider` (repeated hash pair) and `LocalStorageStateProvider` (JSON array) store, persist and restore `string[]` filter values. `ArrayDataProvider` matches such a filter when any of its values matches. The built-in text and select filter inputs show the first value.
+- `useFilterField({ multiple: true })` works on `string[]` values (`currentValue`, `localValue`, `setFilter`, `defaultValue`); types `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn` and `FilterValue` are exported.
 - `column.footerComponent: (models) => ComponentOptions` renders a footer cell as a component (for example a bold total); since 0.5.0 `footer` is plain text. It wins over `footer` on the same column, and a column with only `footerComponent` shows the footer row. The helper `getFooterComponent(column, models)` is exported next to `getFooterContent`.
 
 ## [0.5.1] - 2026-11-27

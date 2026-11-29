@@ -734,7 +734,9 @@ await dataProvider.refresh()</code></pre>
         <h2>QueryParams State Provider</h2>
         <p>
           State is stored in URL query parameters with a <code>qp-</code> prefix. Filter or sort and watch
-          the address bar update. Share the URL to bookmark a specific filtered view.
+          the address bar update. Share the URL to bookmark a specific filtered view. A filter that holds
+          several values (<code>setFilter('status', ['active', 'pending'])</code>) is written as a repeated
+          parameter and read back as the whole array.
         </p>
         <div class="ds-callout ds-callout--tip">
           <span class="ds-callout__icon">✓</span>

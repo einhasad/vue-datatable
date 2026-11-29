@@ -98,7 +98,7 @@ let lastQueryKey = ''
 const productProvider = new CallbackDataProvider<Product>({
   stateProvider,
   loadFn: ({ sortField, sortOrder, searchParams }) => {
-    const search = searchParams?.q ?? ''
+    const search = String(searchParams?.q ?? '')
     const queryKey = JSON.stringify([search, sortField, sortOrder])
     if (queryKey !== lastQueryKey) {
       lastQueryKey = queryKey

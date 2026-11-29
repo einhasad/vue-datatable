@@ -132,7 +132,7 @@ Every built-in provider defaults to a new `InMemoryStateProvider` when you don't
 
 ### ArrayDataProvider
 
-- **Filtering**: every key in the state provider is a filter on the item field of the same name (the column's `filter.name`). Matching is a **case-insensitive substring** test on `String(value)`: the filter `active` also matches `Inactive`. Items whose field is `null`/`undefined` don't match an active filter. For exact matches, use a `CallbackDataProvider` or a custom provider.
+- **Filtering**: every key in the state provider is a filter on the item field of the same name (the column's `filter.name`). Matching is a **case-insensitive substring** test on `String(value)`: the filter `active` also matches `Inactive`. A multi-value filter (`['active', 'pending']`) matches when any of its values matches. Items whose field is `null`/`undefined` don't match an active filter. For exact matches, use a `CallbackDataProvider` or a custom provider.
 - **Reserved key**: `page` is reserved. The Grid stores the current page there, and it is never treated as a filter.
 - **Sorting**: strings with `localeCompare`, numbers numerically, everything else as strings. A sort stored in the state provider (from the URL or localStorage) applies on first render.
 - **Pagination**: totals count only the rows that match the filters. An out-of-range page is clamped to the last page.
@@ -148,7 +148,10 @@ interface User { id: number; name: string }
 
 const provider = new CallbackDataProvider<User>({
   loadFn: async ({ sortField, sortOrder, searchParams }, _keyset, offset) => {
-    const query = new URLSearchParams({ ...searchParams, page: String(offset?.page ?? 1) })
+    const query = new URLSearchParams({ page: String(offset?.page ?? 1) })
+    for (const [name, value] of Object.entries(searchParams ?? {})) {
+      for (const entry of Array.isArray(value) ? value : [value]) query.append(name, entry)
+    }
     if (sortField && sortOrder) query.set('sort', sortOrder === 'desc' ? `-${sortField}` : sortField)
     const res = await fetch(`/api/users?${query.toString()}`)
     const body = (await res.json()) as { data: User[]; total: number }
@@ -165,13 +168,13 @@ Contract:
 
 ```ts
 type CallbackLoadFn<T> = (
-  options: LoadOptions,                              // { sortField?: string; sortOrder: 'asc' | 'desc' | null; searchParams?: Record<string, string> }
+  options: LoadOptions,                              // { sortField?: string; sortOrder: 'asc' | 'desc' | null; searchParams?: Record<string, string | string[]> }
   keysetPagination: KeysetPaginationState | null,
   offsetPagination: OffsetPaginationState | null
 ) => Promise<LoadResult<T>>                          // { items: T[]; pagination?: Partial<PaginationInfo> }
 ```
 
-- `load()` / `refresh()` pass the current sort and the non-empty filters of the state provider as `searchParams` (the reserved `page` key is left out; `searchParams` is omitted when there are no filters). An explicit `load(options)` is passed through unchanged.
+- `load()` / `refresh()` pass the current sort and the non-empty filters of the state provider as `searchParams` (the reserved `page` key is left out; `searchParams` is omitted when there are no filters). A filter with several values arrives as a `string[]`, a filter with one value as a `string`. An explicit `load(options)` is passed through unchanged.
 - The returned `pagination` (`currentPage`, `pageSize`, `totalItems`, `totalPages`) updates the offset pagination state, so the pager renders. This requires `offsetPaginationFn` in the config.
 - Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state is changed only through `setKeysetPagination()`.
 - Optional `sortFn(sort)` is called on sort changes. Optional `stateProvider` holds filters and sort (default: `new InMemoryStateProvider()`).
@@ -293,15 +296,35 @@ const columns: Column<User>[] = [
 </script>
 ```
 
+### Multi-value filters
+
+A filter value is a `FilterValue`: a `string`, or a `string[]` for inputs that hold several values (a multi-select, a date range).
+
+```ts
+import { InMemoryStateProvider } from '@einhasad-vue/datatable-vue'
+
+const state = new InMemoryStateProvider()
+state.setFilter('status', ['active', 'pending'])
+state.setFilter('created', ['2026-01-01', '2026-01-31'])
+
+const status = state.getFilter('status')                          // string | string[] | null
+export const statuses = status === null ? [] : Array.isArray(status) ? status : [status]
+```
+
+- Every built-in state provider stores, returns and persists the whole array; `getFilter()`, `getAllFilters()`, `getValue()`, `getAllValues()` and `state.filters` hold `string | string[]`.
+- A filter with **one** value is always a `string`: `setFilter('status', ['active'])` reads back as `'active'`, in memory and after a reload alike (a URL cannot tell the two apart). Treat a string as a list of one, as in the snippet above.
+- An empty string, an empty array and an array of empty strings clear the filter. An empty entry inside a longer array is kept, so an open-ended range `['2026-01-01', '']` keeps its positions.
+- The arrays you pass in and get back are copies; change a filter only through `setFilter()` / `clearFilter()`.
+
 ### Stored formats
 
-These formats are stable; links and saved state from 0.4.x keep loading.
+These formats are stable; links and saved state from 0.4.x keep loading. A multi-value filter is written as shown in the second column.
 
-| Provider | Format (default prefix `search`, default storage key `grid-state`) |
-|----------|--------|
-| `QueryParamsStateProvider` | `?users-name=John&users-sort=-email&users-page=2`: one `<prefix>-<key>` param per filter, `<prefix>-sort` is the field, prefixed with `-` for descending. |
-| `HashStateProvider` | `#users-name=John&users-sort=-email`: the same `<prefix>-<key>=<value>` pairs joined with `&`. Keys and values are `encodeURIComponent`-encoded before the router writes the hash. A malformed `%` sequence is read as literal text instead of throwing. |
-| `LocalStorageStateProvider` | `{"filters":{"name":"John","page":"2"},"sort":{"field":"email","order":"desc"}}` under `storageKey`. Invalid JSON or an unexpected shape is ignored (empty state) and overwritten on the next change. |
+| Provider | Format (default prefix `search`, default storage key `grid-state`) | Multi-value filter |
+|----------|--------|--------|
+| `QueryParamsStateProvider` | `?users-name=John&users-sort=-email&users-page=2`: one `<prefix>-<key>` param per filter, `<prefix>-sort` is the field, prefixed with `-` for descending. | The param is repeated: `?users-status=active&users-status=pending`. |
+| `HashStateProvider` | `#users-name=John&users-sort=-email`: the same `<prefix>-<key>=<value>` pairs joined with `&`. Keys and values are `encodeURIComponent`-encoded before the router writes the hash. A malformed `%` sequence is read as literal text instead of throwing. | The pair is repeated: `#users-status=active&users-status=pending`. |
+| `LocalStorageStateProvider` | `{"filters":{"name":"John","page":"2"},"sort":{"field":"email","order":"desc"}}` under `storageKey`. Invalid JSON or an unexpected shape is ignored (empty state) and overwritten on the next change. | A JSON array: `{"filters":{"status":["active","pending"]}}`. Entries that are not strings are dropped. |
 
 ### URL providers and the router
 
@@ -312,7 +335,7 @@ These formats are stable; links and saved state from 0.4.x keep loading.
 
 ### Writing a custom state provider
 
-Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, `getAllValues`, `getFilter`, `setFilter`, `clearFilter`, `getAllFilters`, `getSort`, `setSort`, `clearSort`, `clear`, and a reactive `state: { filters, sort }`). Keep `state` reactive (for example with `reactive()`): the Grid watches it and reloads on filter or sort changes.
+Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, `getAllValues`, `getFilter`, `setFilter`, `clearFilter`, `getAllFilters`, `getSort`, `setSort`, `clearSort`, `clear`, and a reactive `state: { filters, sort }`). Keep `state` reactive (for example with `reactive()`): the Grid watches it and reloads on filter or sort changes. Filter and value methods take and return `FilterValue` (`string | string[]`): store an array as it is given and return it whole, see [Multi-value filters](#multi-value-filters).
 
 `LocalStorageStateProvider` is SSR-safe: without `localStorage`, or when access throws (private mode, quota), it keeps state in memory.
 
@@ -392,7 +415,7 @@ interface Filter {
 - `index` is the visual row index (expanded child rows count).
 - Cell values, `value()` results and footers render as **plain text**. `null`/`undefined` render empty, a `Date` renders as `toISOString()`.
 - For a formatted footer (a bold total, a link) return `ComponentOptions` from `footerComponent`, for example `footerComponent: (rows) => ({ is: 'b', content: String(rows.length) })`. It receives the current items like `footer` does and is used instead of `footer` when a column has both.
-- The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Other types render an empty cell; use `#searchRow` or `useFilterField()` for them. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
+- The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Both hold one value; when the state holds several values for their filter they show the first. Other types render an empty cell; use `#searchRow` or `useFilterField()` for them. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
 
 ### Cell components
 
@@ -558,7 +581,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Composables | `useFilterField`, `useRowState` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 
@@ -567,7 +590,7 @@ Building blocks for custom layouts:
 - `GridSearch` is the default filter row (`columns`, `stateProvider`; emits `filterChange`).
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).
 - `ResetButton` is renderless. Its default slot gets `{ reset, hasActiveFilters }`; `reset()` clears the state provider and refreshes. It must be rendered inside `<Grid>` (for example in `#toolbar`) or below your own `provideGridDataProvider()` / `provideGridState()`.
-- `useFilterField({ stateProvider, filterName, defaultValue?, lazy? })` returns `{ currentValue, localValue, setFilter, clearFilter, commit }` for custom filter inputs. By default (`lazy: true`) `localValue` edits reach the state provider on `commit()`; with `lazy: false` every edit is committed.
+- `useFilterField({ stateProvider, filterName, defaultValue?, lazy?, multiple? })` returns `{ currentValue, localValue, setFilter, clearFilter, commit }` for custom filter inputs. By default (`lazy: true`) `localValue` edits reach the state provider on `commit()`; with `lazy: false` every edit is committed. Values are strings (the first value when the state holds several); with `multiple: true` they are `string[]` (`[]` when the filter is empty), `defaultValue` is a `string[]` and an empty selection clears the filter.
 - `provideGridDataProvider` / `provideGridState` and `useGridDataProvider` / `useGridState` share a data provider and state provider with descendants. `Grid` calls the `provide*` helpers itself.
 - `rowStateInjectionKey` is the injection key of the Grid's `RowStateProvider` (used by `useRowState()`).
 - The utilities are the pure helpers the default renderer uses (cell value and label resolution, visibility checks, attribute and class merging), exported for custom renderers.

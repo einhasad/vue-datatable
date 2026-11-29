@@ -1,11 +1,13 @@
 import type { SortState } from '../types'
 
+export type FilterValue = string | string[]
+
 /**
  * Reactive state object shared by all StateProvider implementations.
  * Vue tracks this automatically — no version counters needed.
  */
 export interface ReactiveState {
-  filters: Record<string, string>
+  filters: Record<string, FilterValue>
   sort: SortState | null
 }
 
@@ -14,18 +16,18 @@ export interface ReactiveState {
  * This separates state persistence from data fetching logic
  */
 export interface StateProvider {
-  getValue(key: string): string | null
-  setValue(key: string, value: string): void
+  getValue(key: string): FilterValue | null
+  setValue(key: string, value: FilterValue): void
   deleteValue(key: string): void
-  getAllValues(): Record<string, string>
+  getAllValues(): Record<string, FilterValue>
 
   /**
    * Filter management
    */
-  getFilter(key: string): string | null
-  setFilter(key: string, value: string): void
+  getFilter(key: string): FilterValue | null
+  setFilter(key: string, value: FilterValue): void
   clearFilter(key: string): void
-  getAllFilters(): Record<string, string>
+  getAllFilters(): Record<string, FilterValue>
 
   /**
    * Sort management

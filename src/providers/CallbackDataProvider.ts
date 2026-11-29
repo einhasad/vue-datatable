@@ -9,7 +9,7 @@ import type {
   KeysetPaginationState,
   OffsetPaginationState
 } from '../types'
-import type { StateProvider } from '../state/StateProvider'
+import type { FilterValue, StateProvider } from '../state/StateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
 
 export type CallbackLoadFn<T> = (
@@ -172,10 +172,10 @@ export class CallbackDataProvider<T = unknown> implements DataProvider<T> {
     return options
   }
 
-  private activeFilters(): Record<string, string> {
+  private activeFilters(): Record<string, FilterValue> {
     return Object.fromEntries(
       Object.entries(this.stateProvider.getAllFilters())
-        .filter(([key, value]) => key !== PAGE_STATE_KEY && value !== '')
+        .filter(([key, value]) => key !== PAGE_STATE_KEY && value.length > 0)
     )
   }
 

@@ -67,6 +67,7 @@
 import { computed } from 'vue'
 import type { Column } from './types'
 import type { StateProvider } from './state/StateProvider'
+import { firstFilterValue } from './state/stateCore'
 import { shouldShowColumn, getColumnLabel } from './utils'
 
 const props = defineProps<{
@@ -97,7 +98,7 @@ function getAccessibleName(column: Column<T>): string {
 }
 
 function getFilterValue(column: Column<T>): string {
-  return props.stateProvider.getFilter(getFilterKey(column)) ?? ''
+  return firstFilterValue(props.stateProvider.getFilter(getFilterKey(column)))
 }
 
 function handleInput(column: Column<T>, value: string): void {

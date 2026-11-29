@@ -61,7 +61,7 @@ const repositoryProvider = new CallbackDataProvider<Repository>({
   stateProvider,
   loadFn: async ({ sortField, sortOrder, searchParams }, _keyset, offset) => {
     const response = await fetchRepositories({
-      search: searchParams?.q ?? '',
+      search: String(searchParams?.q ?? ''),
       sortField,
       sortOrder,
       page: offset?.page ?? 1,

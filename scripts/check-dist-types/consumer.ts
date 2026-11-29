@@ -1,9 +1,13 @@
 import {
   Grid,
   ArrayDataProvider,
+  InMemoryStateProvider,
   PagePagination,
+  useFilterField,
   type Column,
-  type DataProvider
+  type DataProvider,
+  type FilterValue,
+  type StateProvider
 } from '@einhasad-vue/datatable-vue'
 
 interface Repo {
@@ -30,3 +34,23 @@ export const typedProvider: DataProvider<Repo> = provider
 export const wrongColumn: Column<Repo> = { key: 'id', value: (repo) => repo.missing }
 
 export { PagePagination }
+
+const state: StateProvider = new InMemoryStateProvider()
+
+export const filterValue: FilterValue | null = state.getFilter('status')
+
+// @ts-expect-error a filter may hold several values
+export const stringOnlyFilter: string | null = state.getFilter('status')
+
+export const multipleField: string[] = useFilterField({ stateProvider: state, filterName: 'status', multiple: true }).currentValue.value
+
+export const singleField: string | undefined = useFilterField({ stateProvider: state, filterName: 'name' }).currentValue.value
+
+class StringTypedStateProvider extends InMemoryStateProvider {
+  getFilter(key: string): string | null {
+    const value = super.getFilter(key)
+    return Array.isArray(value) ? value[0] : value
+  }
+}
+
+export const customStateProvider: StateProvider = new StringTypedStateProvider()

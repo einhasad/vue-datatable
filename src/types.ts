@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { StateProvider } from './state/StateProvider'
+import type { FilterValue, StateProvider } from './state/StateProvider'
 
 /**
  * Extract props type from a Vue component.
@@ -64,7 +64,7 @@ export interface DataProviderConfig {
 export type SortOrder =  'asc' | 'desc' | null;
 
 export interface LoadOptions {
-  searchParams?: Record<string, string>
+  searchParams?: Record<string, FilterValue>
   sortField?: string
   sortOrder: SortOrder
 }

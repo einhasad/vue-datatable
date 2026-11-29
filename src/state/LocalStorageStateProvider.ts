@@ -1,13 +1,13 @@
-import type { StateProvider, ReactiveState } from './StateProvider'
+import type { FilterValue, StateProvider, ReactiveState } from './StateProvider'
 import type { SortState } from '../types'
-import { createStateCore } from './stateCore'
+import { createStateCore, normalizeFilterValue } from './stateCore'
 
 export interface LocalStorageStateProviderConfig {
   storageKey?: string
 }
 
 interface StoredState {
-  filters?: Record<string, string>
+  filters?: Record<string, FilterValue>
   sort?: SortState
 }
 
@@ -25,11 +25,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function toFilters(value: unknown): Record<string, string> | undefined {
+function toFilterValue(value: unknown): FilterValue | null {
+  if (typeof value === 'string') return normalizeFilterValue(value)
+  if (!Array.isArray(value)) return null
+  return normalizeFilterValue(value.filter((entry): entry is string => typeof entry === 'string'))
+}
+
+function toFilters(value: unknown): Record<string, FilterValue> | undefined {
   if (!isPlainObject(value)) return undefined
-  const filters: Record<string, string> = {}
-  for (const [key, filter] of Object.entries(value)) {
-    if (typeof filter === 'string' && filter !== '') filters[key] = filter
+  const filters: Record<string, FilterValue> = {}
+  for (const [key, stored] of Object.entries(value)) {
+    const filter = toFilterValue(stored)
+    if (filter !== null) filters[key] = filter
   }
   return filters
 }
@@ -76,15 +83,15 @@ export class LocalStorageStateProvider implements StateProvider {
     withStorage(storage => storage.setItem(this.storageKey, serialized))
   }
 
-  getValue(key: string): string | null { return this.core.getFilter(key) }
-  setValue(key: string, value: string): void { this.core.setFilterValue(key, value); this.persist() }
+  getValue(key: string): FilterValue | null { return this.core.getFilter(key) }
+  setValue(key: string, value: FilterValue): void { this.core.setFilterValue(key, value); this.persist() }
   deleteValue(key: string): void { this.core.clearFilterValue(key); this.persist() }
-  getAllValues(): Record<string, string> { return this.core.getAllFilters() }
+  getAllValues(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  getFilter(key: string): string | null { return this.core.getFilter(key) }
-  getAllFilters(): Record<string, string> { return this.core.getAllFilters() }
+  getFilter(key: string): FilterValue | null { return this.core.getFilter(key) }
+  getAllFilters(): Record<string, FilterValue> { return this.core.getAllFilters() }
 
-  setFilter(key: string, value: string): void {
+  setFilter(key: string, value: FilterValue): void {
     this.core.setFilterValue(key, value)
     this.persist()
   }

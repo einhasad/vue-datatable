@@ -253,6 +253,22 @@ describe('CallbackDataProvider', () => {
       expect(loadFn).toHaveBeenCalledWith({ sortOrder: null, searchParams: { name: 'ali' } }, null, null)
     })
 
+    it('passes a multi-value filter to loadFn as an array', async () => {
+      const stateProvider = new InMemoryStateProvider()
+      const loadFn = vi.fn().mockResolvedValue(makeLoadResult())
+      const provider = new CallbackDataProvider<TestItem>({ loadFn, stateProvider })
+
+      stateProvider.setFilter('status', ['active', 'pending'])
+      stateProvider.setFilter('name', 'ali')
+      await provider.refresh()
+
+      expect(loadFn).toHaveBeenCalledWith(
+        { sortOrder: null, searchParams: { status: ['active', 'pending'], name: 'ali' } },
+        null,
+        null
+      )
+    })
+
     it('passes explicit load options unchanged', async () => {
       const stateProvider = new InMemoryStateProvider()
       stateProvider.setFilter('name', 'ali')

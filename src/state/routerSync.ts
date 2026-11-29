@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import type { RouteLocation, RouterLike, SortState } from '../types'
-import type { StateCore } from './stateCore'
+import type { FilterValue } from './StateProvider'
+import { normalizeFilterValue, sameFilterValue, type StateCore } from './stateCore'
 
 type CurrentRoute = RouterLike['currentRoute']['value']
 type QueryValue = CurrentRoute['query'][string]
@@ -56,6 +57,11 @@ export function firstQueryValue(value: QueryValue): string | null {
   return first ?? null
 }
 
+export function queryFilterValue(value: QueryValue): FilterValue | null {
+  if (!Array.isArray(value)) return normalizeFilterValue(value)
+  return normalizeFilterValue(value.filter((entry): entry is string => entry !== null))
+}
+
 export function parseSort(value: string | null | undefined): SortState | null {
   if (!value) return null
   return value.startsWith('-')
@@ -67,12 +73,12 @@ export function formatSort(field: string, order: 'asc' | 'desc'): string {
   return order === 'desc' ? `-${field}` : field
 }
 
-export function applyUrlState(core: StateCore, filters: Record<string, string>, sort: SortState | null): void {
+export function applyUrlState(core: StateCore, filters: Record<string, FilterValue>, sort: SortState | null): void {
   for (const key of Object.keys(core.state.filters)) {
     if (!(key in filters)) core.clearFilterValue(key)
   }
   for (const [key, value] of Object.entries(filters)) {
-    if (core.getFilter(key) !== value) core.setFilterValue(key, value)
+    if (!sameFilterValue(core.getFilter(key), value)) core.setFilterValue(key, value)
   }
   const current = core.getSort()
   if (current?.field === sort?.field && current?.order === sort?.order) return

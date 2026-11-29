@@ -62,6 +62,72 @@ describe('useFilterField', () => {
     })
   })
 
+  describe('single value with a multi-value state', () => {
+    it('reads the first value of an array filter', () => {
+      stateProvider.setFilter('status', ['active', 'pending'])
+      const field = useFilterField({ stateProvider, filterName: 'status' })
+      expect(field.currentValue.value).toBe('active')
+    })
+  })
+
+  describe('multiple: true', () => {
+    it('reads an array filter as an array', () => {
+      stateProvider.setFilter('status', ['active', 'pending'])
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true })
+      expect(field.currentValue.value).toEqual(['active', 'pending'])
+    })
+
+    it('reads a single stored value as a one-value array and no value as an empty array', () => {
+      stateProvider.setFilter('status', 'active')
+      expect(useFilterField({ stateProvider, filterName: 'status', multiple: true }).currentValue.value).toEqual(['active'])
+      expect(useFilterField({ stateProvider, filterName: 'other', multiple: true }).currentValue.value).toEqual([])
+    })
+
+    it('setFilter writes every value and clearFilter removes them', () => {
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true })
+
+      field.setFilter(['active', 'pending'])
+      expect(stateProvider.getFilter('status')).toEqual(['active', 'pending'])
+      expect(field.currentValue.value).toEqual(['active', 'pending'])
+
+      field.clearFilter()
+      expect(stateProvider.getFilter('status')).toBeNull()
+      expect(field.currentValue.value).toEqual([])
+    })
+
+    it('writes the default values when the state provider has none', () => {
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true, defaultValue: ['active', 'pending'] })
+      expect(field.currentValue.value).toEqual(['active', 'pending'])
+      expect(stateProvider.getFilter('status')).toEqual(['active', 'pending'])
+    })
+
+    it('keeps localValue edits local until commit() and clears on an empty selection', () => {
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true })
+
+      field.localValue.value = ['active', 'pending']
+      expect(stateProvider.getFilter('status')).toBeNull()
+      field.commit()
+      expect(stateProvider.getFilter('status')).toEqual(['active', 'pending'])
+
+      field.localValue.value = []
+      field.commit()
+      expect(stateProvider.getFilter('status')).toBeNull()
+    })
+
+    it('commits every localValue edit with lazy: false', () => {
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true, lazy: false })
+      field.localValue.value = ['active', 'pending']
+      expect(stateProvider.getFilter('status')).toEqual(['active', 'pending'])
+    })
+
+    it('follows external state changes', async () => {
+      const field = useFilterField({ stateProvider, filterName: 'status', multiple: true })
+      stateProvider.setFilter('status', ['a', 'b'])
+      await nextTick()
+      expect(field.currentValue.value).toEqual(['a', 'b'])
+    })
+  })
+
   describe('lazy: false', () => {
     it('commits every localValue edit to the state provider', () => {
       const field = useFilterField({ stateProvider, filterName: 'name', lazy: false })

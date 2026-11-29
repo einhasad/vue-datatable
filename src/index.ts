@@ -31,7 +31,7 @@ export type {
 } from './providers/ElasticSearchDataProvider.ts'
 
 // State Providers
-export type { StateProvider, ReactiveState } from './state'
+export type { StateProvider, ReactiveState, FilterValue } from './state'
 export {
   InMemoryStateProvider,
   QueryParamsStateProvider,
@@ -49,7 +49,12 @@ export { InMemoryRowStateProvider, rowStateInjectionKey } from './rowState'
 
 // Composables
 export { useFilterField } from './composables/useFilterField'
-export type { UseFilterFieldOptions } from './composables/useFilterField'
+export type {
+  UseFilterFieldOptions,
+  UseFilterFieldReturn,
+  UseMultipleFilterFieldOptions,
+  UseMultipleFilterFieldReturn
+} from './composables/useFilterField'
 export { useRowState } from './composables/useRowState'
 export type { UseRowStateOptions, UseRowStateReturn } from './composables/useRowState'
 

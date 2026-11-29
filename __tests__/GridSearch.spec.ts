@@ -311,6 +311,32 @@ describe('GridSearch', () => {
     expect(stateProvider.getFilter('')).toBe('test')
   })
 
+  it('shows the first value of a multi-value filter in the built-in text and select inputs', () => {
+    const stateProvider = new InMemoryStateProvider()
+    stateProvider.setFilter('name', ['Alice', 'Bob'])
+    stateProvider.setFilter('status', ['inactive', 'active'])
+    const columns: Column<TestItem>[] = [
+      { key: 'name', filter: { name: 'name', type: 'text' } },
+      {
+        key: 'status',
+        filter: {
+          name: 'status',
+          type: 'select',
+          options: [
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' }
+          ]
+        }
+      }
+    ]
+
+    const wrapper = mount(GridSearch, { props: { columns, stateProvider } })
+
+    expect((wrapper.find('input.grid-search-input').element as HTMLInputElement).value).toBe('Alice')
+    expect((wrapper.find('select.grid-search-select').element as HTMLSelectElement).value).toBe('inactive')
+    expect(wrapper.find('.grid-search-input-wrap').classes()).toContain('is-active')
+  })
+
   it('renders no options for select filter without options property', () => {
     const stateProvider = new InMemoryStateProvider()
     const columns: Column<TestItem>[] = [
