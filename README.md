@@ -765,6 +765,7 @@ const columns: Column<User>[] = [{ key: 'name', label: 'Name' }]
 ```
 
 - The slot renders inside `<div class="grid-error" role="alert" data-qa="grid-error">` above the table, so a screen reader announces it. Without the slot the Grid renders nothing for an error.
+- When your content has a live region of its own, the container leaves `role="alert"` out, so the error is announced once and not twice. That is any element with `role="alert"`, `role="status"` or `aria-live` (`polite` or `assertive`), which the alert components of most UI kits render. The Grid looks for it each time it renders, so render that element together with the error.
 - `error` is the failure of the provider's latest load. `CallbackDataProvider` and `ElasticSearchDataProvider` report it through `getError()`, also for a load you start yourself with `provider.refresh()`. For a custom provider without `getError()` it is the failure of the last load the Grid started (mount, sort, page, filter or state change, `retry`). A value that is not an `Error` is wrapped in one.
 - `retry()` reloads through the Grid. Its promise never rejects, so it is safe as a click handler; a failed retry emits `@error` again and replaces `error`.
 - The error stays on screen while a retry runs and goes away when a load finishes without failing. The failure of a load that a newer load has replaced is ignored.
@@ -1094,7 +1095,7 @@ function archiveSelected(): void {
 - `selectionColumn()` renders native checkboxes with an accessible name each; the header checkbox is `indeterminate` while part of the page is selected.
 - The loader, the loading overlay, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
 - The grid root carries `aria-busy="true"` while it loads and before its first load has finished.
-- The `#error` slot renders inside a `role="alert"` container.
+- The `#error` slot renders inside a `role="alert"` container. The container has no role when the slot content has a live region of its own, so one error is one announcement.
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
 - Controls you render through `component` need their own accessible name (for example `aria-label` on an icon button).
 

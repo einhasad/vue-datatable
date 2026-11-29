@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref, type VNode } from 'vue'
 import { Grid, CallbackDataProvider } from '../src/index'
 import type { Column, LoadResult } from '../src/index'
 
@@ -176,5 +176,111 @@ describe('Grid #error slot', () => {
     providerError.value = null
     await flushPromises()
     expect(wrapper.find('.grid-error').exists()).toBe(false)
+  })
+})
+
+describe('Grid #error slot: one live region', () => {
+  const KitAlert = defineComponent({
+    props: { message: { type: String, required: true } },
+    setup: props => (): VNode => h('div', { class: 'kit-alert', role: 'alert' }, props.message),
+  })
+
+  function failedGrid(error: (scope: ErrorScope) => VNode) {
+    return mount(Grid<TestItem>, {
+      props: { dataProvider: scriptedProvider([new Error('boom')]), columns },
+      slots: { error },
+    })
+  }
+
+  it('leaves the announcement to slot content that has role="alert" itself', async () => {
+    const wrapper = failedGrid(scope => h('div', { class: 'my-alert', role: 'alert' }, scope.error.message))
+    await flushPromises()
+
+    const container = wrapper.find('.grid-error')
+    expect(container.attributes('role')).toBeUndefined()
+    expect(container.attributes('data-qa')).toBe('grid-error')
+    expect(wrapper.findAll('[role="alert"]').map(alert => alert.classes())).toEqual([['my-alert']])
+  })
+
+  it('finds the alert that a component in the slot renders in its own template', async () => {
+    const wrapper = failedGrid(scope => h('section', [h(KitAlert, { message: scope.error.message })]))
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').attributes('role')).toBeUndefined()
+    expect(wrapper.findAll('[role="alert"]').map(alert => alert.text())).toEqual(['boom'])
+  })
+
+  it.each([
+    { role: 'status' },
+    { 'aria-live': 'polite' },
+    { 'aria-live': 'assertive' },
+  ])('leaves the announcement to slot content with %o', async (liveRegion) => {
+    const wrapper = failedGrid(scope => h('p', liveRegion, scope.error.message))
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').attributes('role')).toBeUndefined()
+  })
+
+  it('keeps role="alert" on the container when the content only switches a live region off', async () => {
+    const wrapper = failedGrid(scope => h('p', { 'aria-live': 'off' }, scope.error.message))
+    await flushPromises()
+
+    expect(wrapper.find('.grid-error').attributes('role')).toBe('alert')
+  })
+
+  it('drops the container role in the flush that inserts the error', async () => {
+    const providerError = ref<Error | null>(null)
+    const dataProvider = Object.assign(new CallbackDataProvider<TestItem>({ loadFn: () => Promise.resolve({ items: [] }) }), {
+      getError: (): Error | null => providerError.value,
+    })
+    const wrapper = mount(Grid<TestItem>, {
+      props: { dataProvider, columns },
+      slots: { error: (scope: ErrorScope) => h(KitAlert, { message: scope.error.message }) },
+    })
+    await flushPromises()
+
+    providerError.value = new Error('boom')
+    await nextTick()
+
+    expect(wrapper.find('.kit-alert').text()).toBe('boom')
+    expect(wrapper.find('.grid-error').attributes('role')).toBeUndefined()
+  })
+
+  it('announces through the container again when a later error renders without a live region', async () => {
+    const wrapper = mount(Grid<TestItem>, {
+      props: { dataProvider: scriptedProvider([new Error('with alert'), new Error('plain')]), columns },
+      slots: {
+        error: (scope: ErrorScope) => scope.error.message === 'plain'
+          ? h('p', { class: 'plain-error' }, [scope.error.message, h('button', { type: 'button', onClick: () => { void scope.retry() } }, 'Retry')])
+          : h('div', [h(KitAlert, { message: scope.error.message }), h('button', { type: 'button', onClick: () => { void scope.retry() } }, 'Retry')]),
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('.grid-error').attributes('role')).toBeUndefined()
+
+    await wrapper.find('.grid-error button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.plain-error').exists()).toBe(true)
+    expect(wrapper.find('.grid-error').attributes('role')).toBe('alert')
+  })
+
+  it('gives the container its role back for the next error after the first one went away', async () => {
+    const wrapper = mount(Grid<TestItem>, {
+      props: { dataProvider: scriptedProvider([new Error('first'), [{ id: 1, name: 'Alice' }], new Error('second')]), columns },
+      slots: errorSlot,
+    })
+    await flushPromises()
+    expect(wrapper.find('.grid-error').attributes('role')).toBe('alert')
+
+    await wrapper.find('.my-error__retry').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.grid-error').exists()).toBe(false)
+
+    await wrapper.find('[data-qa="sort-name"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.my-error__text').text()).toBe('second')
+    expect(wrapper.find('.grid-error').attributes('role')).toBe('alert')
   })
 })

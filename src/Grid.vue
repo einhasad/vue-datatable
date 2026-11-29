@@ -18,8 +18,9 @@
 
     <div
       v-if="$slots.error && error"
+      ref="errorRegion"
       class="grid-error"
-      role="alert"
+      :role="errorRegionRole"
       data-qa="grid-error"
     >
       <slot
@@ -152,6 +153,7 @@ import type { Column, FilterComponents, RowOptions, SortState, SortOrder, Pagina
 import type { StateProvider } from './state'
 import GridTable from './GridTable.vue'
 import { useGridState } from './composables/useGridState'
+import { useSingleLiveRegion } from './composables/useSingleLiveRegion'
 import { provideGridDataProvider } from './dataProvider'
 import { provideGridState } from './gridState'
 import { rowStateInjectionKey } from './rowState/injection'
@@ -250,4 +252,6 @@ const { items, loading, loadedOnce, error, retry, sortState, paginationState, ke
   autoLoad: props.autoLoad,
   emit,
 })
+
+const { region: errorRegion, role: errorRegionRole } = useSingleLiveRegion()
 </script>

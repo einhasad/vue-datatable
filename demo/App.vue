@@ -479,7 +479,7 @@
               <tr>
                 <td><code>#error</code></td>
                 <td><code>{ error, retry }</code></td>
-                <td>Shown above the table in a <code>role="alert"</code> container while the last load has failed. <code>retry()</code> reloads. See <a href="#error-state">Load Errors</a>.</td>
+                <td>Shown above the table in a <code>role="alert"</code> container while the last load has failed; the container has no role when your content has a live region of its own (<code>role="alert"</code>, <code>role="status"</code>, <code>aria-live</code>). <code>retry()</code> reloads. See <a href="#error-state">Load Errors</a>.</td>
               </tr>
               <tr>
                 <td><code>#overlay</code></td>
