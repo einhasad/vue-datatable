@@ -137,6 +137,20 @@ describe('ElasticSearchDataProvider: composite cursor', () => {
     expect(provider.getCompositePagination()).toMatchObject({ next: null, hasNextPage: false })
   })
 
+  it('counts a page as full at 10 buckets, the Elasticsearch default, when the composite has no size', async () => {
+    const withoutSize = { composite: { sources: [{ part: { terms: { field: 'part' } } }] } }
+    const { provider, httpClient } = setup({ aggregations: { by_part: withoutSize } })
+    const parts = (count: number): string[] => Array.from({ length: count }, (_, index) => `part-${index}`)
+
+    httpClient.mockResolvedValue(bucketsResponse(parts(10)))
+    await provider.load()
+    expect(provider.getCompositePagination()).toMatchObject({ next: { part: 'part-9' }, hasNextPage: true })
+
+    httpClient.mockResolvedValue(bucketsResponse(parts(7)))
+    await provider.load()
+    expect(provider.getCompositePagination()).toMatchObject({ next: null, hasNextPage: false })
+  })
+
   it('has no next page when the response has no after_key', async () => {
     const { provider, httpClient } = setup()
     httpClient.mockResolvedValue(bucketsResponse([]))

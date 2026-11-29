@@ -97,6 +97,8 @@ interface RequestedState {
   cursors: string
 }
 
+const ELASTIC_COMPOSITE_SIZE = 10
+
 function compositeCursorKey(aggregation: string): string {
   return `after-${aggregation}`
 }
@@ -588,8 +590,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     const after = this.compositeAfter(name)
     const result = this.getAggregation<CompositeResult>(name)
     const configured = this.aggregationsConfig?.[name] as { composite?: { size?: number } } | undefined
-    const pageSize = configured?.composite?.size
-    const pageIsFull = pageSize === undefined || (result?.buckets?.length ?? 0) >= pageSize
+    const pageSize = configured?.composite?.size ?? ELASTIC_COMPOSITE_SIZE
+    const pageIsFull = (result?.buckets?.length ?? 0) >= pageSize
     const next = result?.after_key && pageIsFull ? result.after_key : null
     return { after, next, hasNextPage: next !== null, hasPreviousPage: after !== null }
   }
