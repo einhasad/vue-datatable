@@ -281,8 +281,14 @@
   align-items: center;
   position: absolute;
   inset: 0;
-  background-color: var(--grid-overlay-bg, color-mix(in srgb, var(--grid-table-bg) 65%, transparent));
+  background-color: var(--grid-overlay-bg, rgba(255, 255, 255, 0.65));
   font-size: var(--grid-font-size);
+}
+
+@supports (color: color-mix(in srgb, #fff 65%, transparent)) {
+  .grid-overlay--active {
+    background-color: var(--grid-overlay-bg, color-mix(in srgb, var(--grid-table-bg) 65%, transparent));
+  }
 }
 
 .grid-overlay__label {

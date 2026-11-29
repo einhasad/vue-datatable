@@ -1262,7 +1262,7 @@ Optional, not declared (the default styles fall back to the value shown; themes 
 | `--grid-sort-color` | `var(--grid-text-muted, #999)` | Sort icon of an unsorted column |
 | `--grid-sort-active-color` | `var(--grid-text-color, #111)` | Active sort icon, and the icon and text of a filter input that has a value |
 | `--grid-focus-ring` | `0 0 0 2px var(--grid-focus-shadow-color)` | Filter select `box-shadow` on focus |
-| `--grid-overlay-bg` | `color-mix(in srgb, var(--grid-table-bg) 65%, transparent)` | Backdrop of the loading overlay (`loaderMode="overlay"`) |
+| `--grid-overlay-bg` | `color-mix(in srgb, var(--grid-table-bg) 65%, transparent)` | Backdrop of the loading overlay (`loaderMode="overlay"`). Browsers without `color-mix()` get `rgba(255, 255, 255, 0.65)` |
 | `--grid-expanded-bg` | `var(--grid-body-bg)` | Background of the `#expandedRow` panel row |
 | `--grid-expanded-padding` | `12px var(--grid-cell-padding, 8px 12px)` | Padding of the `#expandedRow` panel cell |
 | `--grid-chevron-color` | `currentColor` | Expand chevron |

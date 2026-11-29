@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount, flushPromises } from '@vue/test-utils'
 import { h } from 'vue'
 import { Grid, GridTable, CallbackDataProvider } from '../src/index'
@@ -124,5 +126,20 @@ describe('Grid loaderMode', () => {
     expect(wrapper.findAll('tr.grid-row')).toHaveLength(0)
     expect(wrapper.find('tr.grid-loading-row').exists()).toBe(true)
     expect(wrapper.find('.grid-overlay').exists()).toBe(false)
+  })
+})
+
+describe('overlay backdrop in the default stylesheet', () => {
+  const css = readFileSync(resolve(__dirname, '../src/grid-default-styles.css'), 'utf8')
+
+  it('has a plain colour and mixes the table background only where color-mix is supported', () => {
+    const plain = css.indexOf('background-color: var(--grid-overlay-bg, rgba(255, 255, 255, 0.65));')
+    const supports = css.indexOf('@supports (color: color-mix(in srgb, #fff 65%, transparent))')
+    const mixed = css.indexOf('background-color: var(--grid-overlay-bg, color-mix(in srgb, var(--grid-table-bg) 65%, transparent));')
+
+    expect(plain).toBeGreaterThan(-1)
+    expect(supports).toBeGreaterThan(plain)
+    expect(mixed).toBeGreaterThan(supports)
+    expect(css.match(/color-mix\(/g)).toHaveLength(2)
   })
 })
