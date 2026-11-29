@@ -787,7 +787,7 @@ interface Column<T = any> {
   showColumn?: boolean | (() => boolean)                          // column visibility
   component?: (model: T, index: number, rowContext?: RowContext) => ComponentOptions
   footer?: (models: T[]) => string                                // footer aggregation (plain text)
-  footerComponent?: (models: T[]) => ComponentOptions             // footer rendered as a component; wins over `footer`
+  footerComponent?: (models: T[]) => ComponentOptions | null      // footer rendered as a component; wins over `footer`, `null` falls back to it
   footerOptions?: (models: T[]) => Record<string, unknown>        // footer cell attributes
   action?: (model: T) => void                                     // cell click handler (cell becomes focusable)
   sort?: string                                                   // sort field (omit = not sortable)
@@ -805,7 +805,7 @@ interface Filter {
 
 - `index` is the visual row index (expanded child rows count).
 - Cell values, `value()` results and footers render as **plain text**. `null`/`undefined` render empty, a `Date` renders as `toISOString()`.
-- For a formatted footer (a bold total, a link) return `ComponentOptions` from `footerComponent`, for example `footerComponent: (rows) => ({ is: 'b', content: String(rows.length) })`. It receives the current items like `footer` does and is used instead of `footer` when a column has both.
+- For a formatted footer (a bold total, a link) return `ComponentOptions` from `footerComponent`, for example `footerComponent: (rows) => ({ is: 'b', content: String(rows.length) })`. It receives the current items like `footer` does and is used instead of `footer` when a column has both. When it returns `null` (no total for an empty page, say), the cell shows the `footer` text, or stays empty without one.
 - The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Both hold one value; when the state holds several values for their filter they show the first. A filter without a `type` is a text filter. Any other type renders the component registered for it in `filterComponents`; a type that is neither built in nor registered gets the text input, like an unknown `<input type>`, and a console warning in development names it. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
 
 ### Custom filter components

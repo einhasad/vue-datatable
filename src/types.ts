@@ -188,7 +188,7 @@ export interface Column<T = any> {
    */
   component?: (model: T, key: number, rowContext?: RowContext) => ComponentOptions
   footer?: (models: T[]) => string
-  footerComponent?: (models: T[]) => ComponentOptions
+  footerComponent?: (models: T[]) => ComponentOptions | null
   footerOptions?: (models: T[]) => Record<string, unknown>
   action?: (model: T) => void
   sort?: string

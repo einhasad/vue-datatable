@@ -55,6 +55,12 @@ export const typedProvider: DataProvider<Repo> = provider
 // @ts-expect-error column value receives the item type
 export const wrongColumn: Column<Repo> = { key: 'id', value: (repo) => repo.missing }
 
+export const totalOrFooterText: Column<Repo> = {
+  key: 'id',
+  footer: () => 'No rows',
+  footerComponent: (rows) => (rows.length > 0 ? { is: 'b', content: String(rows.length) } : null)
+}
+
 export { PagePagination }
 
 const state: StateProvider = new InMemoryStateProvider()

@@ -150,15 +150,15 @@
       <tfoot v-if="!showsLoadingRow && showFooter && hasFooter">
         <tr class="grid-footer-row">
           <td
-            v-for="(column, colIndex) in visibleColumns"
+            v-for="({ column, component }, colIndex) in footerCells"
             :key="column.sort || colIndex"
             class="grid-footer-cell"
             :data-column-key="getColumnKey(column)"
             v-bind="buildAttributes(getFooterOptions(column, items))"
           >
             <DynamicComponent
-              v-if="column.footerComponent"
-              :options="getFooterComponent(column, items)!"
+              v-if="component"
+              :options="component"
             />
             <span v-else>{{ getFooterContent(column, items) }}</span>
           </td>
@@ -365,6 +365,10 @@ const visibleColumns = computed(() => {
 
 const hasFooter = computed(() => {
   return visibleColumns.value.some(column => column.footer ?? column.footerComponent)
+})
+
+const footerCells = computed(() => {
+  return visibleColumns.value.map(column => ({ column, component: getFooterComponent(column, props.items) }))
 })
 
 const hasFilterColumns = computed(() => {

@@ -612,8 +612,8 @@
               </tr>
               <tr>
                 <td><code>footerComponent</code></td>
-                <td><code>(models: T[]) =&gt; ComponentOptions</code></td>
-                <td>Footer cell rendered as a component, for example a bold total. Used instead of <code>footer</code> when a column has both.</td>
+                <td><code>(models: T[]) =&gt; ComponentOptions | null</code></td>
+                <td>Footer cell rendered as a component, for example a bold total. Used instead of <code>footer</code> when a column has both; when it returns <code>null</code> the cell shows the <code>footer</code> text.</td>
               </tr>
               <tr>
                 <td><code>footerOptions</code></td>

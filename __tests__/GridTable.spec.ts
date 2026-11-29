@@ -544,6 +544,44 @@ describe('GridTable', () => {
       expect(wrapper.find('tfoot b').text()).toBe('<em>Total</em>')
     })
 
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+    ])('shows the footer text when footerComponent returns %s', (_label, nothing) => {
+      const columns = [
+        { key: 'name', label: 'Name', footer: () => 'plain', footerComponent: () => nothing },
+        { key: 'status', label: 'Status', footerComponent: () => nothing },
+      ] as unknown as Column<TestItem>[]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(wrapper.findAll('tfoot td.grid-footer-cell').map(cell => cell.text())).toEqual(['plain', ''])
+    })
+
+    it('switches between the component and the text when the items change', async () => {
+      const columns: Column<TestItem>[] = [{
+        key: 'name',
+        label: 'Name',
+        footer: () => 'No rows',
+        footerComponent: rows => (rows.length > 0 ? { is: 'b', content: `Total ${rows.length}` } : null),
+      }]
+      const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+      expect(wrapper.find('tfoot b').text()).toBe('Total 2')
+
+      await wrapper.setProps({ items: [] })
+
+      expect(wrapper.find('tfoot b').exists()).toBe(false)
+      expect(wrapper.find('tfoot td.grid-footer-cell').text()).toBe('No rows')
+    })
+
+    it('asks footerComponent once per render', () => {
+      const footerComponent = vi.fn(() => ({ is: 'b', content: 'bold' }))
+      const columns: Column<TestItem>[] = [{ key: 'name', label: 'Name', footerComponent }]
+
+      mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
+
+      expect(footerComponent).toHaveBeenCalledTimes(1)
+    })
+
     it('hides the footer row with showFooter false', () => {
       const columns: Column<TestItem>[] = [
         { key: 'name', label: 'Name', footerComponent: () => ({ is: 'b', content: 'bold' }) }
