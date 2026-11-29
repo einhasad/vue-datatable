@@ -21,6 +21,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
 
 ### Fixed
+- The page stored in the state provider is restored before the first load. Before, the Grid always opened page 1 while the URL or `localStorage` still said `page=3`.
+- A change of `page` in the state provider (browser back and forward, or `stateProvider.setValue('page', ...)`) loads that page; before it was ignored. A page change the Grid makes itself still loads once.
 - `useFilterField` accepts `filterName` as a string, ref or getter and follows it. Before, the name was read once at setup, so a filter cell reused for another column kept writing the old filter.
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 

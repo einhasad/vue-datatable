@@ -389,6 +389,12 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 
 Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1 and reloads once.
 
+The page lives in the state provider under the reserved key `page`:
+
+- On mount the Grid reads it and opens that page with its first load, so `?users-page=3` or a page saved in `localStorage` survives a reload. The provider needs offset pagination by then: call `setOffsetPagination({ page: 1, pageSize })` before the Grid mounts. A value that is not a positive whole number is ignored.
+- A later change of `page` in the state provider (browser back and forward with a URL state provider, or your own `stateProvider.setValue('page', '4')`) loads that page once; removing it goes to page 1.
+- When filters or sort change together with `page` (one URL navigation), the page of the state wins instead of the reset to page 1.
+
 ### Loading states
 
 The Grid tracks whether its first load has finished ("loaded once"):

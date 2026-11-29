@@ -63,4 +63,16 @@ describe('LocalStorageStateExample', () => {
     expect(JSON.parse(localStorage.getItem('grid-demo-state') ?? '{}')).toEqual({ filters: { page: '3' } })
     expect(wrapper.get('.state-inspector__hint').text()).toBe("Storage: localStorage['grid-demo-state']")
   })
+
+  it('opens on the stored page after a reload', async () => {
+    localStorage.setItem('grid-demo-state', JSON.stringify({ filters: { page: '3' } }))
+
+    const { wrapper } = mountExample(LocalStorageStateExample)
+    await flushPromises()
+
+    expect(wrapper.findAll('tbody tr.grid-row').map(r => r.findAll('td')[1].text())).toEqual([
+      'Jack Ryan', 'Kate Morgan'
+    ])
+    expect(wrapper.get('.grid-pagination-active').text()).toBe('3')
+  })
 })

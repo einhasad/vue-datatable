@@ -734,7 +734,7 @@ await dataProvider.refresh()</code></pre>
         <h2>LocalStorage State Provider</h2>
         <p>
           State is persisted to <code>localStorage</code> and survives page refreshes and browser sessions.
-          Sort or filter, then refresh — your preferences are restored automatically.
+          Sort, filter or change the page, then refresh — your preferences are restored automatically.
         </p>
         <div class="ds-callout ds-callout--note">
           <span class="ds-callout__icon">i</span>
@@ -743,7 +743,7 @@ await dataProvider.refresh()</code></pre>
               Persistent preferences
             </div>
             <p class="ds-callout__text">
-              Try sorting or filtering, then refresh the page. Your state will be restored from <code>localStorage</code> key <code>grid-demo-state</code>.
+              Try sorting, filtering or going to another page, then refresh the page. Your state will be restored from <code>localStorage</code> key <code>grid-demo-state</code>.
             </p>
           </div>
         </div>

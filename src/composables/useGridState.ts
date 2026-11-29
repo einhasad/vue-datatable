@@ -8,6 +8,9 @@ import type {
   OffsetPaginationState
 } from '../types'
 import type { StateProvider } from '../state/StateProvider'
+import { firstFilterValue } from '../state/stateCore'
+
+const PAGE_STATE_KEY = 'page'
 
 interface UseGridStateOptions<T> {
   dataProvider: DataProvider<T>
@@ -49,6 +52,10 @@ function toError(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason))
 }
 
+function toPageNumber(stored: string): number | null {
+  return /^[1-9]\d*$/.test(stored) ? Number(stored) : null
+}
+
 function safeGetOffsetPagination<T>(dp: DataProvider<T>): OffsetPaginationState | null {
   try { return dp.getOffsetPagination() } catch { return null }
 }
@@ -83,6 +90,21 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     dataProvider.setSort({ ...restoredSort })
   }
   let appliedSortKey = sortKey(stateProvider.value?.getSort())
+
+  function statePage(): number | null {
+    return toPageNumber(firstFilterValue(stateProvider.value?.getValue(PAGE_STATE_KEY)))
+  }
+
+  function applyStatePage(page: number | null): boolean {
+    const current = safeGetOffsetPagination(dataProvider)
+    const target = page ?? 1
+    if (!current || current.page === target) return false
+    dataProvider.setOffsetPagination({ ...current, page: target })
+    return true
+  }
+
+  let appliedStatePage = statePage()
+  if (appliedStatePage !== null) applyStatePage(appliedStatePage)
 
   const rawPagination = computed<OffsetPaginationState | null>(() => safeGetOffsetPagination(dataProvider))
 
@@ -129,7 +151,8 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     const current = safeGetOffsetPagination(dataProvider)
     if (current && current.page !== 1) {
       dataProvider.setOffsetPagination({ ...current, page: 1 })
-      stateProvider.value?.setValue('page', '1')
+      stateProvider.value?.setValue(PAGE_STATE_KEY, '1')
+      appliedStatePage = statePage()
     }
   }
 
@@ -146,7 +169,8 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     if (current) {
       dataProvider.setOffsetPagination({ ...current, page })
     }
-    stateProvider.value?.setValue('page', String(page))
+    stateProvider.value?.setValue(PAGE_STATE_KEY, String(page))
+    appliedStatePage = statePage()
     await refresh()
   }
 
@@ -160,14 +184,18 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     () => {
       const state = stateProvider.value?.state
       if (!state) return undefined
-      const { page: _, ...filters } = state.filters
-      return { filtersKey: JSON.stringify(filters), sort: state.sort }
+      const { [PAGE_STATE_KEY]: _, ...filters } = state.filters
+      return { filtersKey: JSON.stringify(filters), sort: state.sort, page: statePage() }
     },
     (current, previous) => {
       const filtersChanged = current?.filtersKey !== previous?.filtersKey
       const sortChanged = sortKey(current?.sort) !== appliedSortKey
+      const statePageChanged = current !== undefined && current.page !== appliedStatePage
       if (sortChanged) applyStateSort(current?.sort ?? null)
-      if (filtersChanged || sortChanged) {
+      if (statePageChanged) {
+        appliedStatePage = current.page
+        if (applyStatePage(current.page) || filtersChanged || sortChanged) refresh().catch(() => {})
+      } else if (filtersChanged || sortChanged) {
         resetToFirstPage()
         refresh().catch(() => {})
       }
