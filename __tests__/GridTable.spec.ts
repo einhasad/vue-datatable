@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import GridTable from '../src/GridTable.vue'
 import { InMemoryStateProvider } from '../src/state/InMemoryStateProvider'
+import { InMemoryRowStateProvider } from '../src/rowState/InMemoryRowStateProvider'
 import type { Column, SortState } from '../src/types'
 
 interface TestItem {
@@ -370,6 +371,32 @@ describe('GridTable', () => {
       const wrapper = mount(GridTable, { props: { columns, items, rowKeyField: 'id' } })
 
       expect(wrapper.findAll('td.grid-cell').map(td => td.text())).toEqual(['1@0', '2@1'])
+    })
+
+    it('counts the child rows of an expanded row', () => {
+      interface TreeItem extends TestItem {
+        children?: TreeItem[]
+      }
+      const tree: TreeItem[] = [
+        { id: 1, name: 'Alice', status: 'active', children: [{ id: 11, name: 'Ann', status: 'active' }] },
+        { id: 2, name: 'Bob', status: 'inactive' },
+      ]
+      const rowStateProvider = new InMemoryRowStateProvider()
+      rowStateProvider.set(1, 'expanded', true)
+      const columns: Column<TreeItem>[] = [
+        { key: 'id', label: 'ID', value: (item, index) => `${item.id}@${index}` },
+        { key: 'name', label: 'Name', component: (item, index) => ({ is: 'b', content: `${item.id}@${index}` }) },
+      ]
+
+      const wrapper = mount(GridTable, {
+        props: { columns, items: tree, rowKeyField: 'id', rowStateProvider, resolveChildren: (item: TreeItem) => item.children },
+      })
+
+      expect(wrapper.findAll('tr.grid-row').map(row => row.findAll('td').map(td => td.text()))).toEqual([
+        ['1@0', '1@0'],
+        ['11@1', '11@1'],
+        ['2@2', '2@2'],
+      ])
     })
   })
 

@@ -183,7 +183,8 @@ export interface Column<T = any> {
   key?: string
   label?: string | ((models: T[]) => string)
   labelComponent?: ComponentOptions
-  value?: (model: T, key: number) => string | number | boolean | null | undefined
+  /** `index`: position among the rows the table shows now, from 0. Starts again on every page, expanded child rows count. */
+  value?: (model: T, index: number) => string | number | boolean | null | undefined
   show?: (model: T) => boolean
   showColumn?: boolean | (() => boolean)
   /**
@@ -191,7 +192,7 @@ export interface Column<T = any> {
    * The third arg `rowContext` is optional and only present when row-state features are active.
    * Existing two-arg implementations continue to work unchanged.
    */
-  component?: (model: T, key: number, rowContext?: RowContext) => ComponentOptions
+  component?: (model: T, index: number, rowContext?: RowContext) => ComponentOptions
   footer?: (models: T[]) => string
   footerComponent?: (models: T[]) => ComponentOptions | null
   footerOptions?: (models: T[]) => Record<string, unknown>

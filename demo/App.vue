@@ -594,7 +594,7 @@
               <tr>
                 <td><code>value</code></td>
                 <td><code>(model: T, index: number) =&gt; string | number | boolean | null | undefined</code></td>
-                <td>Cell text; <code>null</code> and <code>undefined</code> render empty. Without it the <code>key</code> field is shown (dates as ISO strings).</td>
+                <td>Cell text; <code>null</code> and <code>undefined</code> render empty. Without it the <code>key</code> field is shown (dates as ISO strings). <code>index</code> is the position among the rows on screen, from 0: it starts again on every page and counts expanded child rows.</td>
               </tr>
               <tr>
                 <td><code>show</code></td>
@@ -609,7 +609,7 @@
               <tr>
                 <td><code>component</code></td>
                 <td><code>(model: T, index: number, rowContext?: RowContext) =&gt; ComponentOptions</code></td>
-                <td>Renders the cell as a component. <code>rowContext</code> gives access to per-row state (expansion, selection).</td>
+                <td>Renders the cell as a component. <code>index</code> is the same position as in <code>value</code>; <code>rowContext</code> gives access to per-row state (expansion, selection).</td>
               </tr>
               <tr>
                 <td><code>footer</code></td>
