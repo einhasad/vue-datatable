@@ -864,6 +864,63 @@ describe('useInfiniteScroll: inside a Grid', () => {
     expect(rowIds(wrapper)).toEqual(range(1, 10))
   })
 
+  it('the slot loadMore emits no loaded while a failed page waits for retry', async () => {
+    const all = makeRows(30)
+    const loadFn = vi.fn()
+      .mockResolvedValueOnce({ items: all.slice(0, 10), pagination: { totalItems: 30 } })
+      .mockRejectedValueOnce(new Error('page 2 failed'))
+      .mockResolvedValueOnce({ items: all.slice(10, 20), pagination: { totalItems: 30 } })
+    const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    const wrapper = mount(Grid as never, {
+      props: { dataProvider: scroll.dataProvider, columns },
+      slots: { pagination: ({ loadMore }: { loadMore: () => Promise<void> }) => h('button', { class: 'more', onClick: loadMore }, 'Load more') }
+    })
+    await flushPromises()
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('error')).toHaveLength(1)
+
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+
+    expect(loadFn).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('loaded')).toHaveLength(1)
+    expect(wrapper.emitted('error')).toHaveLength(1)
+
+    await scroll.retry()
+    await flushPromises()
+
+    expect(rowIds(wrapper)).toEqual(range(1, 20))
+  })
+
+  it('the slot loadMore emits loaded once for a page that was asked for twice', async () => {
+    const all = makeRows(30)
+    const second = deferred<LoadResult<Row>>()
+    const loadFn = vi.fn()
+      .mockResolvedValueOnce({ items: all.slice(0, 10), pagination: { totalItems: 30 } })
+      .mockReturnValueOnce(second.promise)
+    const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+    const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+    const wrapper = mount(Grid as never, {
+      props: { dataProvider: scroll.dataProvider, columns },
+      slots: { pagination: ({ loadMore }: { loadMore: () => Promise<void> }) => h('button', { class: 'more', onClick: loadMore }, 'Load more') }
+    })
+    await flushPromises()
+
+    await wrapper.find('.more').trigger('click')
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('loaded')).toHaveLength(1)
+
+    second.resolve({ items: all.slice(10, 20), pagination: { totalItems: 30 } })
+    await flushPromises()
+
+    expect(loadFn).toHaveBeenCalledTimes(2)
+    expect(rowIds(wrapper)).toEqual(range(1, 20))
+    expect(wrapper.emitted('loaded')).toHaveLength(2)
+  })
+
   it('a successful silent refresh clears #error of a failed first page', async () => {
     const loadFn = vi.fn()
       .mockRejectedValueOnce(new Error('first page failed'))

@@ -246,9 +246,12 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   }
 
   async function appendThroughProvider(append: () => Promise<void>): Promise<void> {
+    const rowsBefore = dataProvider.getCurrentItems()
+    const countBefore = rowsBefore.length
     try {
       await append()
-      emit('loaded')
+      const rows = dataProvider.getCurrentItems()
+      if (rows !== rowsBefore || rows.length !== countBefore) emit('loaded')
     } catch (reason) {
       emit('error', reason as Error)
     } finally {

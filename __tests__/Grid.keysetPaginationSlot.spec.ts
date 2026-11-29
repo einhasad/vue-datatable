@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { h, ref, shallowRef } from 'vue'
+import { h, ref } from 'vue'
 import { Grid, PagePagination, CallbackDataProvider, ArrayDataProvider } from '../src/index'
 import type { Column, DataProvider, KeysetPaginationState, LoadResult, PaginationInfo } from '../src/index'
 import { InMemoryStateProvider } from '../src/index'
@@ -224,12 +224,20 @@ describe('Grid #pagination slot for offset providers', () => {
 })
 
 describe('Grid #pagination slot for a provider with its own loadMore', () => {
-  function appendingProvider(): { provider: DataProvider<TestItem>, appends: () => number, failNext: () => void } {
-    const rows = shallowRef<TestItem[]>([])
+  function appendingProvider(): {
+    provider: DataProvider<TestItem>
+    appends: () => number
+    failNext: () => void
+    skipNext: () => void
+    appendInPlace: () => void
+  } {
+    const rows = ref<TestItem[]>([])
     const loading = ref(false)
     const stateProvider = new InMemoryStateProvider()
     let appendCalls = 0
     let failing = false
+    let skipping = false
+    let inPlace = false
     const provider: DataProvider<TestItem> = {
       load: () => {
         rows.value = allItems.slice(0, pageSize)
@@ -241,6 +249,14 @@ describe('Grid #pagination slot for a provider with its own loadMore', () => {
         if (failing) {
           failing = false
           return Promise.reject(new Error('append failed'))
+        }
+        if (skipping) {
+          skipping = false
+          return Promise.resolve()
+        }
+        if (inPlace) {
+          rows.value.push(...allItems.slice(rows.value.length, rows.value.length + pageSize))
+          return Promise.resolve()
         }
         rows.value = allItems.slice(0, rows.value.length + pageSize)
         return Promise.resolve()
@@ -256,7 +272,13 @@ describe('Grid #pagination slot for a provider with its own loadMore', () => {
       getOffsetPagination: () => null,
       setRows: (newRows) => { rows.value = newRows },
     }
-    return { provider, appends: () => appendCalls, failNext: () => { failing = true } }
+    return {
+      provider,
+      appends: () => appendCalls,
+      failNext: () => { failing = true },
+      skipNext: () => { skipping = true },
+      appendInPlace: () => { inPlace = true },
+    }
   }
 
   it('calls the provider loadMore instead of refresh and emits loaded', async () => {
@@ -269,6 +291,34 @@ describe('Grid #pagination slot for a provider with its own loadMore', () => {
     await flushPromises()
 
     expect(appends()).toBe(1)
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(10)
+    expect(wrapper.emitted('loaded')).toHaveLength(2)
+  })
+
+  it('emits no loaded when the provider loadMore resolves without changing the rows', async () => {
+    const { provider, appends, skipNext } = appendingProvider()
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns }, slots: loadMoreSlot() })
+    await flushPromises()
+    skipNext()
+
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+
+    expect(appends()).toBe(1)
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(5)
+    expect(wrapper.emitted('loaded')).toHaveLength(1)
+    expect(wrapper.emitted('error')).toBeUndefined()
+  })
+
+  it('emits loaded when the provider appends to the array it already returned', async () => {
+    const { provider, appendInPlace } = appendingProvider()
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns }, slots: loadMoreSlot() })
+    await flushPromises()
+    appendInPlace()
+
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+
     expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(10)
     expect(wrapper.emitted('loaded')).toHaveLength(2)
   })
