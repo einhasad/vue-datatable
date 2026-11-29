@@ -1,9 +1,12 @@
 import {
   Grid,
   ArrayDataProvider,
+  CallbackDataProvider,
   InMemoryStateProvider,
   PagePagination,
   useFilterField,
+  useGridDataProvider,
+  useGridState,
   type Column,
   type DataProvider,
   type FilterValue,
@@ -54,3 +57,38 @@ class StringTypedStateProvider extends InMemoryStateProvider {
 }
 
 export const customStateProvider: StateProvider = new StringTypedStateProvider()
+
+export const stateOfInterface: StateProvider = typedProvider.getStateProvider()
+
+export const stateOfArrayProvider: StateProvider = provider.getStateProvider()
+
+export const stateOfCallbackProvider: StateProvider = new CallbackDataProvider<Repo>({ loadFn: () => Promise.resolve({ items: [] }) }).getStateProvider('default')
+
+class ProviderWithKeyedState extends ArrayDataProvider<Repo> {
+  getStateProvider(key: string): StateProvider {
+    return key === 'other' ? state : super.getStateProvider()
+  }
+}
+
+export const keyedProvider: DataProvider<Repo> = new ProviderWithKeyedState({ items: [] })
+
+class ProviderWithoutState extends ArrayDataProvider<Repo> {
+  // @ts-expect-error a data provider always has a state provider
+  getStateProvider(): StateProvider | null {
+    return null
+  }
+}
+
+export const statelessProvider = new ProviderWithoutState({ items: [] })
+
+export const requiredState: StateProvider = useGridState({ required: true })
+
+export const optionalState: StateProvider | undefined = useGridState()
+
+// @ts-expect-error without required the state provider may be missing
+export const unsafeState: StateProvider = useGridState()
+
+export const requiredDataProvider: DataProvider<Repo> = useGridDataProvider<Repo>({ required: true })
+
+// @ts-expect-error without required the data provider may be missing
+export const unsafeDataProvider: DataProvider<Repo> = useGridDataProvider<Repo>()

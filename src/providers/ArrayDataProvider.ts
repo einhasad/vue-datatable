@@ -216,7 +216,7 @@ export class ArrayDataProvider<T = unknown> implements DataProvider<T> {
   /**
    * Get state provider
    */
-  getStateProvider(_key: string): StateProvider {
+  getStateProvider(_key?: string): StateProvider {
     return this.stateProvider
   }
 

@@ -231,7 +231,7 @@ defineSlots<{
 }>()
 
 const stateProvider = computed<StateProvider | undefined>(() => {
-  return props.dataProvider.getStateProvider('default') ?? undefined
+  return (props.dataProvider.getStateProvider('default') as StateProvider | null) ?? undefined
 })
 
 provideGridDataProvider(props.dataProvider)

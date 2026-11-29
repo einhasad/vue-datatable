@@ -106,7 +106,7 @@ export class CallbackDataProvider<T = unknown> implements DataProvider<T> {
   }
 
   getSort(): SortState | null { return this.sortState ?? this.stateProvider.getSort() }
-  getStateProvider(_key: string): StateProvider | null { return this.stateProvider }
+  getStateProvider(_key?: string): StateProvider { return this.stateProvider }
 
   // --- Keyset pagination (THROWS if not configured) ---
   setKeysetPagination(state: KeysetPaginationState): void {

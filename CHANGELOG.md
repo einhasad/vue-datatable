@@ -12,6 +12,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `buildAttributes` stores a `__proto__` key as an own attribute instead of replacing the result object's prototype.
 
 ### Changed
+- **Types: `DataProvider.getStateProvider(key?: string)` returns `StateProvider`, no longer `StateProvider | null`,** and its key is optional. The built-in providers always had a state provider, so `provider.getStateProvider()` needs no null check anymore. What to do: a custom provider that returned `null` now fails to compile; return an `InMemoryStateProvider` kept in a field instead. At runtime the Grid still accepts `null` and renders without a state provider.
 - The empty state (`emptyText` / `#empty`) is rendered only after the first load has finished; before, "No results found" showed until the first response arrived (always with `showLoader: false`, for one frame otherwise). With `autoLoad: false` and an idle provider nothing changes. Remove your own "initial load done" guard around `#empty`.
 - `aria-busy` on the grid root is also `true` before the first load has finished, not only while the provider loads.
 - **Breaking: filter values are `string | string[]`** (exported as `FilterValue`). `StateProvider.getFilter()`, `getValue()`, `getAllFilters()`, `getAllValues()` and `state.filters` return `string | string[]`, the setters accept it, and `LoadOptions.searchParams` (the first argument of `CallbackDataProvider`'s `loadFn`) is `Record<string, string | string[]>`. What to do:
@@ -28,6 +29,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- `useGridState({ required: true })` and `useGridDataProvider<T>({ required: true })` return a non-optional provider and throw a descriptive error when there is none. Without the option both return `undefined` outside a Grid, as before.
 - `isExpandable: (item, depth) => boolean` prop on `Grid` and `GridTable` decides which rows can be expanded. A rejected row gets a hidden spacer instead of the chevron, counts as collapsed, and reports `RowContext.isExpandable === false`. Without the prop every row is expandable, as before.
 - `#error=""{ error, retry }"` slot on `Grid`: shown above the table in a `role="alert"` container while the last load the Grid started has failed. `retry()` reloads and never rejects. Without the slot nothing changes, `@error` is emitted as before.
 - Optional `getError?(): Error | null` on the `DataProvider` interface. A provider that implements it feeds the `#error` slot, also for loads the Grid did not start. Existing custom providers need no change.

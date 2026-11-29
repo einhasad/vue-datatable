@@ -198,7 +198,7 @@ The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `po
 
 ### Custom providers
 
-Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
+Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
 
 ## Cursor (keyset) pagination
 
@@ -376,7 +376,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 
 | Slot | Scope | What it does |
 |------|-------|--------------|
-| `#toolbar` | `{ loading: boolean }` | Rendered first, above `#search` and the table. Grid provides its data and state provider, so `<ResetButton>` and `useGridState()` work inside it. |
+| `#toolbar` | `{ loading: boolean }` | Rendered first, above `#search` and the table. Grid provides its data and state provider, so `<ResetButton>`, `useGridState()` and `useGridDataProvider()` work inside it. |
 | `#search` | `{ provider: DataProvider<T>, loading: boolean }` | Global search area above the table. |
 | `#table` | `{ items, loading, loaded, columns, rowOptions, onRowClick, onSort, sortState }` | Replace the entire table renderer. |
 | `#searchRow` | `{ columns, stateProvider }` | Replace the per-column filter row. |
@@ -766,7 +766,7 @@ Building blocks for custom layouts:
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).
 - `ResetButton` is renderless. Its default slot gets `{ reset, hasActiveFilters }`; `reset()` clears the state provider and refreshes. It must be rendered inside `<Grid>` (for example in `#toolbar`) or below your own `provideGridDataProvider()` / `provideGridState()`.
 - `useFilterField({ stateProvider, filterName, defaultValue?, lazy?, multiple? })` returns `{ currentValue, localValue, setFilter, clearFilter, commit }` for custom filter inputs. By default (`lazy: true`) `localValue` edits reach the state provider on `commit()`; with `lazy: false` every edit is committed. Values are strings (the first value when the state holds several); with `multiple: true` they are `string[]` (`[]` when the filter is empty), `defaultValue` is a `string[]` and an empty selection clears the filter. `filterName` is a string, a ref or a getter (`() => props.filter.name`): when it changes, the field reads and writes the filter it names now. `defaultValue` is applied once, at setup.
-- `provideGridDataProvider` / `provideGridState` and `useGridDataProvider` / `useGridState` share a data provider and state provider with descendants. `Grid` calls the `provide*` helpers itself.
+- `provideGridDataProvider` / `provideGridState` and `useGridDataProvider` / `useGridState` share a data provider and state provider with descendants. `Grid` calls the `provide*` helpers itself. `useGridState()` and `useGridDataProvider<T>()` return `undefined` outside a Grid; pass `{ required: true }` to get a non-optional result and an error instead of `undefined`: `const state = useGridState({ required: true })`.
 - `rowStateInjectionKey` is the injection key of the Grid's `RowStateProvider` (used by `useRowState()`).
 - The utilities are the pure helpers the default renderer uses (cell value and label resolution, visibility checks, attribute and class merging), exported for custom renderers.
 
