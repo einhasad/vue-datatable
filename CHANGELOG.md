@@ -29,6 +29,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 ### Fixed
 - `ElasticSearchDataProvider` ignores the response of a superseded request: only the latest `load()` updates rows, total, aggregations and the loading flag, like `CallbackDataProvider`. Before, an older response that arrived last replaced the newer rows. Remove your own "latest request wins" guard around `httpClient`.
 - `ElasticSearchDataProvider` keeps its total in reactive state, so `getOffsetPagination()` and `getTotalHits()` update when a response arrives and a pager in `#pagination` shows after the first load. Before, the pager stayed hidden until the pagination state was set again. Remove a `setOffsetPagination()` call you made after `load()` only for that.
+- `ElasticSearchDataProvider` with `pageSize: 0` (a request for aggregations only) reports `totalPages: 0` in `getOffsetPagination()`. Before, it was `Infinity`, or `NaN` when there were no hits, so a pager bound to it never ended.
 - A sort or filter change resets the keyset cursor to `null` before the reload, not only the offset page. Before, a "load more" list kept its cursor and appended the next page of the newly sorted or filtered result.
 - The page stored in the state provider is restored before the first load. Before, the Grid always opened page 1 while the URL or `localStorage` still said `page=3`.
 - A change of `page` in the state provider (browser back and forward, or `stateProvider.setValue('page', ...)`) loads that page; before it was ignored. A page change the Grid makes itself still loads once.
@@ -50,7 +51,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A load drops the cursor when a filter or the sort in the state provider changed since the load before it.
   - With `compositeCursors` set, requests with the same body that start in the same tick are sent once, so a page change inside a Grid costs one request.
   - Type `ElasticCompositePagination` is exported. Replace code that wrote `after` into the aggregation config with `setAggregations()`.
-- `ElasticSearchDataProvider` option `rows: (response) => T[]` builds the rows from a response, for example from aggregation buckets. Default: the `_source` of every hit, as before. `pageSize: 0` asks for no hits and reports `totalPages: 0` instead of `Infinity`.
+- `ElasticSearchDataProvider` option `rows: (response) => T[]` builds the rows from a response, for example from aggregation buckets. Default: the `_source` of every hit, as before.
 - `ElasticSearchDataProvider.aggregation(response, name)` (static) and `getAggregation(name)` (last response) return one aggregation without the `filter` wrapper a post filter adds. `getAggregations()` and `getAggregation()` are reactive now, so a computed or a watcher over them updates when a response arrives.
 - `ElasticSearchDataProvider` turns state-provider filters into query clauses:
   - `clauses: Record<string, (value) => clause>` in the config, `registerClause(name, builder)` and `unregisterClause(name)`. A filter with a value and a builder under its name adds the returned clause to every request.
