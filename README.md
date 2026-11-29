@@ -629,7 +629,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `loaderMode` | `'replace' \| 'overlay'` | `'replace'` | `'replace'` swaps the rows for the loading row on every load. `'overlay'` keeps rows and footer on screen under an overlay, see [Loading states](#loading-states). |
 | `showFooter` | `boolean` | `true` | Show the column footer row (`<tfoot>`) built from `column.footer` / `column.footerComponent`. It renders only when at least one visible column has one of them, and not while the loader shows. |
 | `emptyText` | `string` | `'No results found'` | Text of the empty state (override the whole thing with `#empty`). The empty state shows only after the first load has finished, see [Loading states](#loading-states). |
-| `autoLoad` | `boolean` | `true` | Call `dataProvider.refresh()` on mount. |
+| `autoLoad` | `boolean` | `true` | Call `dataProvider.refresh()` once, when the Grid has mounted. Filters, sort and page that slot children wrote to the state provider until then are part of that load. |
 | `rowKeyField` | `string` | `'id'` | Item field used as the row `:key`, and as the row-state key when `rowKey` is not set. |
 | `rowKey` | `(item: T) => RowKey \| undefined` | | Row identity for expansion and other row state. Falls back to `item[rowKeyField]`. |
 | `childrenField` | `string \| ((item: T) => T[] \| undefined)` | `'children'` | Where nested child rows are read from. |
@@ -680,6 +680,7 @@ The Grid tracks whether its first load has finished ("loaded once"):
 - The root element gets `data-loaded="true"` once the first load has finished, with a result or with an error, and keeps it during later reloads. Tests can wait for `.grid[data-loaded]`.
 - `aria-busy` on the root is `true` while the provider loads and before the first load has finished.
 - With `autoLoad: false` the Grid waits for a load that is already running when it mounts; when the provider is idle it counts as loaded and shows what the provider has.
+- The first load starts in the Grid's `onMounted`, after the `setup()` and `onMounted()` of everything in its slots. A filter component in `#toolbar` can therefore write its default value or register an `ElasticSearchDataProvider` clause there: the Grid sends one request that already has it, and a page restored from the URL stays. Later state changes reload from the first page as usual.
 - `#table` receives `loaded`; pass it to `GridTable` as `:loaded` when you render the default table yourself.
 
 By default (`loaderMode="replace"`) every load swaps the rows for the loading row, which changes the table height. With `loader-mode="overlay"` a reload keeps the rows and the footer where they are and covers the table with an overlay:

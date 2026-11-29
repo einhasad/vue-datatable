@@ -370,7 +370,7 @@
                 <td><code>autoLoad</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Loads data on mount. Set <code>false</code> to load lazily.</td>
+                <td>Loads data once, when the Grid has mounted; filters, sort and page that slot children wrote to the state provider until then are part of that load. Set <code>false</code> to load lazily.</td>
               </tr>
               <tr>
                 <td><code>rowKeyField</code></td>

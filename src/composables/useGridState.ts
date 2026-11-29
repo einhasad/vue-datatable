@@ -40,6 +40,12 @@ interface UseGridStateReturn<T> {
   refresh: () => Promise<LoadResult<T>>
 }
 
+interface StateSnapshot {
+  filtersKey: string
+  sort: SortState | null
+  page: number | null
+}
+
 function toPaginationInfo(offset: OffsetPaginationState): PaginationInfo {
   return {
     currentPage: offset.page,
@@ -224,34 +230,44 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     return nextPage.then(() => {}, () => {})
   }
 
-  onMounted(() => {
-    if (options.autoLoad) {
+  function stateSnapshot(): StateSnapshot | undefined {
+    const state = stateProvider.value?.state
+    if (!state) return undefined
+    const { [PAGE_STATE_KEY]: _, ...filters } = state.filters
+    return { filtersKey: JSON.stringify(filters), sort: state.sort, page: statePage() }
+  }
+
+  let appliedFiltersKey = stateSnapshot()?.filtersKey
+  let initialLoadStarted = !options.autoLoad
+
+  function followState(current: StateSnapshot | undefined): void {
+    const filtersChanged = current?.filtersKey !== appliedFiltersKey
+    const sortChanged = sortKey(current?.sort) !== appliedSortKey
+    const statePageChanged = current !== undefined && current.page !== appliedStatePage
+    appliedFiltersKey = current?.filtersKey
+    if (sortChanged) applyStateSort(current?.sort ?? null)
+    if (statePageChanged) appliedStatePage = current.page
+    if (!initialLoadStarted) {
+      if (statePageChanged) applyStatePage(current.page)
+      return
+    }
+    if (statePageChanged) {
+      if (filtersChanged || sortChanged) resetKeysetCursor()
+      if (applyStatePage(current.page) || filtersChanged || sortChanged) refresh().catch(() => {})
+    } else if (filtersChanged || sortChanged) {
+      resetToFirstPage()
       refresh().catch(() => {})
     }
+  }
+
+  onMounted(() => {
+    if (!options.autoLoad) return
+    followState(stateSnapshot())
+    initialLoadStarted = true
+    refresh().catch(() => {})
   })
 
-  watch(
-    () => {
-      const state = stateProvider.value?.state
-      if (!state) return undefined
-      const { [PAGE_STATE_KEY]: _, ...filters } = state.filters
-      return { filtersKey: JSON.stringify(filters), sort: state.sort, page: statePage() }
-    },
-    (current, previous) => {
-      const filtersChanged = current?.filtersKey !== previous?.filtersKey
-      const sortChanged = sortKey(current?.sort) !== appliedSortKey
-      const statePageChanged = current !== undefined && current.page !== appliedStatePage
-      if (sortChanged) applyStateSort(current?.sort ?? null)
-      if (statePageChanged) {
-        appliedStatePage = current.page
-        if (filtersChanged || sortChanged) resetKeysetCursor()
-        if (applyStatePage(current.page) || filtersChanged || sortChanged) refresh().catch(() => {})
-      } else if (filtersChanged || sortChanged) {
-        resetToFirstPage()
-        refresh().catch(() => {})
-      }
-    }
-  )
+  watch(stateSnapshot, current => followState(current))
 
   return { items, loading, loadedOnce, error, retry, sortState, paginationState, keysetState, hasMore, loadMore, handleSort, handleSetPage, refresh }
 }
