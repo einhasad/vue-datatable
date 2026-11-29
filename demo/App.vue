@@ -705,8 +705,9 @@ await dataProvider.refresh()</code></pre>
         <p>
           <code>CallbackDataProvider</code> with an async <code>loadFn</code>: a mock server (250 ms latency) does
           search, sort and pagination. The grid sends the sort (column headers), the filters (search box) and the
-          page, and renders the pager from the returned <code>totalItems</code>. Replace the mock with a
-          <code>fetch()</code> to your API.
+          page. <code>responseAdapter</code> maps the server's <code>{ items, total }</code> envelope to rows and
+          <code>totalItems</code> for the pager, and <code>dedupe: 'tick'</code> sends one request when two identical
+          loads start in the same tick. Replace the mock with a <code>fetch()</code> to your API.
         </p>
         <ExampleFrame
           file="HttpProviderExample.vue"

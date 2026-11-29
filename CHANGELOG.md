@@ -33,6 +33,11 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- `CallbackDataProvider` speaks REST without a wrapper class:
+  - `responseAdapter(response)` maps what `loadFn` resolves to (a server envelope) to `{ items, pagination }`. The envelope is the new second type argument: `new CallbackDataProvider<User, UserList>(...)`. Without the adapter nothing changes.
+  - `params` in the config, `setParams(params)` and `getParams()` hold base params that are not filters. `loadFn` receives them as `options.params` (new optional field of `LoadOptions`).
+  - `dedupe: 'tick' | 'in-flight'` shares one `loadFn` call between identical loads of the same tick, or for as long as the first is pending. Off by default.
+  - Types `CallbackResponseAdapter` and `CallbackDedupe` are exported.
 - The `#pagination` slot gets `keyset` (the provider's keyset state or `null`), `hasMore`, `loadMore()` and `loading`, everything a "load more" button or `ScrollPagination` needs. `loadMore()` loads the next page through the Grid and never rejects.
 - Bulk row selection: `useRowSelection({ dataProvider })` returns `selectedKeys`, `allOnPageSelected`, `someOnPageSelected`, `isSelected`, `toggle`, `togglePage`, `clear` and the `rowStateProvider` that holds the selection (the `selected` flag of the existing row state). `selectionColumn(selection)` returns a checkbox column with a "select all on this page" header checkbox (indeterminate for a partly selected page) and accessible names. Types `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions` are exported.
 - Test hooks, all additive: `PagePagination` buttons and summary carry `data-qa` (`grid-page-prev`, `grid-page-next`, `grid-page-<number>`, `grid-pagination-summary`); header, filter, body and footer cells carry `data-column-key` (the column `key`, else its `sort` field); the sort button carries `data-qa="sort-<field>"`. `getColumnKey(column)` is exported.

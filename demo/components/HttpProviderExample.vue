@@ -52,23 +52,22 @@ import {
   useFilterField,
   type Column
 } from '@einhasad-vue/datatable-vue'
-import { fetchRepositories, type Repository } from '../data/mockRepositories'
+import { fetchRepositories, type Repository, type RepositoryPage } from '../data/mockRepositories'
 
 const stateProvider = new InMemoryStateProvider()
 stateProvider.setSort('stars', 'desc')
 
-const repositoryProvider = new CallbackDataProvider<Repository>({
+const repositoryProvider = new CallbackDataProvider<Repository, RepositoryPage>({
   stateProvider,
-  loadFn: async ({ sortField, sortOrder, searchParams }, _keyset, offset) => {
-    const response = await fetchRepositories({
-      search: String(searchParams?.q ?? ''),
-      sortField,
-      sortOrder,
-      page: offset?.page ?? 1,
-      perPage: offset?.pageSize ?? 20
-    })
-    return { items: response.items, pagination: { totalItems: response.total } }
-  },
+  dedupe: 'tick',
+  loadFn: ({ sortField, sortOrder, searchParams }, _keyset, offset) => fetchRepositories({
+    search: String(searchParams?.q ?? ''),
+    sortField,
+    sortOrder,
+    page: offset?.page ?? 1,
+    perPage: offset?.pageSize ?? 20
+  }),
+  responseAdapter: (response) => ({ items: response.items, pagination: { totalItems: response.total } }),
   offsetPaginationFn: () => {}
 })
 repositoryProvider.setOffsetPagination({ page: 1, pageSize: 20 })

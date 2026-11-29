@@ -67,6 +67,7 @@ export interface LoadOptions {
   searchParams?: Record<string, FilterValue>
   sortField?: string
   sortOrder: SortOrder
+  params?: Record<string, unknown>
 }
 
 /**

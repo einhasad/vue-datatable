@@ -170,7 +170,7 @@ Contract:
 
 ```ts
 type CallbackLoadFn<T> = (
-  options: LoadOptions,                              // { sortField?: string; sortOrder: 'asc' | 'desc' | null; searchParams?: Record<string, string | string[]> }
+  options: LoadOptions,                              // { sortField?: string; sortOrder: 'asc' | 'desc' | null; searchParams?: Record<string, string | string[]>; params?: Record<string, unknown> }
   keysetPagination: KeysetPaginationState | null,
   offsetPagination: OffsetPaginationState | null
 ) => Promise<LoadResult<T>>                          // { items: T[]; pagination?: Partial<PaginationInfo> }
@@ -181,6 +181,44 @@ type CallbackLoadFn<T> = (
 - Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state is changed only through `setKeysetPagination()`.
 - Optional `sortFn(sort)` is called on sort changes. Optional `stateProvider` holds filters and sort (default: `new InMemoryStateProvider()`).
 - Only the latest `load()` updates items, pagination and the loading flag. Responses to superseded requests still resolve to their own caller.
+
+#### REST envelope, base params and dedupe
+
+```ts
+import { CallbackDataProvider } from '@einhasad-vue/datatable-vue'
+
+interface User { id: number; name: string }
+interface UserList { data: User[]; meta: { total: number; pages: number } }
+
+const provider = new CallbackDataProvider<User, UserList>({
+  params: { expand: 'roles' },
+  dedupe: 'tick',
+  loadFn: async ({ params }, _keyset, offset) => {
+    const query = new URLSearchParams({ ...(params as Record<string, string>), page: String(offset?.page ?? 1) })
+    const res = await fetch(`/api/users?${query.toString()}`)
+    return (await res.json()) as UserList
+  },
+  responseAdapter: (body) => ({
+    items: body.data,
+    pagination: { totalItems: body.meta.total, totalPages: body.meta.pages }
+  }),
+  offsetPaginationFn: () => {}
+})
+provider.setOffsetPagination({ page: 1, pageSize: 20 })
+
+provider.setParams({ expand: 'roles,team' })
+await provider.refresh()
+```
+
+| Config | Meaning |
+|--------|---------|
+| `responseAdapter(response)` | Maps what `loadFn` resolves to (the second type argument, here `UserList`) to `{ items, pagination? }`. Without it `loadFn` must resolve to a `LoadResult`. When it throws, the load rejects. |
+| `params` | Base params that are not filters (a fixed scope, `expand`, a parent id). `loadFn` receives a copy as `options.params` on every `load()` / `refresh()`; the key is left out when there are none. |
+| `dedupe` | `'tick'`: identical loads started in the same tick share one `loadFn` call (for example the Grid's first load and a filter default written on mount). `'in-flight'`: a load identical to the one still pending returns that pending promise. Off by default. |
+
+- `setParams(params)` replaces the base params and `getParams()` returns a copy. `setParams()` does not reload; call `refresh()`.
+- Loads are identical when sort, filters, params and both pagination states are equal. A load that another load has superseded is never shared. With `'in-flight'` a `refresh()` right after you changed data on the server can get the response of a request that was sent before the change; use `'tick'` when that matters.
+- A shared load returns the same promise, so one failure rejects every caller.
 
 ### ElasticSearchDataProvider
 
@@ -855,7 +893,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

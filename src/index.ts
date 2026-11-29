@@ -18,7 +18,15 @@ export type { ScrollPaginationInfo } from './ScrollPagination.vue'
 
 // Data Providers
 export { CallbackDataProvider } from './providers/CallbackDataProvider'
-export type { CallbackDataProviderConfig, CallbackLoadFn, CallbackSortFn, CallbackKeysetPaginationFn, CallbackOffsetPaginationFn } from './providers/CallbackDataProvider'
+export type {
+  CallbackDataProviderConfig,
+  CallbackLoadFn,
+  CallbackSortFn,
+  CallbackKeysetPaginationFn,
+  CallbackOffsetPaginationFn,
+  CallbackResponseAdapter,
+  CallbackDedupe
+} from './providers/CallbackDataProvider'
 export { ArrayDataProvider } from './providers/ArrayDataProvider'
 export type { ArrayDataProviderConfig } from './providers/ArrayDataProvider'
 export { ElasticSearchDataProvider, DefaultElasticResponseAdapter } from './providers/ElasticSearchDataProvider.ts'

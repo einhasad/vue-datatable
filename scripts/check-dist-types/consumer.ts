@@ -92,3 +92,24 @@ export const requiredDataProvider: DataProvider<Repo> = useGridDataProvider<Repo
 
 // @ts-expect-error without required the data provider may be missing
 export const unsafeDataProvider: DataProvider<Repo> = useGridDataProvider<Repo>()
+
+interface RepoEnvelope {
+  data: Repo[]
+  total: number
+}
+
+const restProvider = new CallbackDataProvider({
+  params: { expand: 'owner' },
+  dedupe: 'tick',
+  loadFn: ({ params }): Promise<RepoEnvelope> => Promise.resolve({ data: [], total: Object.keys(params ?? {}).length }),
+  responseAdapter: (response) => ({ items: response.data, pagination: { totalItems: response.total } })
+})
+
+export const restRows: Repo[] = restProvider.getCurrentItems()
+
+export const restParams: Record<string, unknown> = restProvider.getParams()
+
+export const plainProvider: DataProvider<Repo> = new CallbackDataProvider<Repo>({ loadFn: () => Promise.resolve({ items: [] }) })
+
+// @ts-expect-error without a responseAdapter loadFn must resolve to a LoadResult
+export const envelopeWithoutAdapter = new CallbackDataProvider<Repo>({ loadFn: (): Promise<RepoEnvelope> => Promise.resolve({ data: [], total: 0 }) })

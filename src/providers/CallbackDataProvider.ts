@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { nextTick, ref, type Ref } from 'vue'
 import type {
   DataProvider,
   DataProviderConfig,
@@ -12,11 +12,15 @@ import type {
 import type { FilterValue, StateProvider } from '../state/StateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
 
-export type CallbackLoadFn<T> = (
+export type CallbackLoadFn<T, R = LoadResult<T>> = (
   options: LoadOptions,
   keysetPagination: KeysetPaginationState | null,
   offsetPagination: OffsetPaginationState | null
-) => Promise<LoadResult<T>>
+) => Promise<R>
+
+export type CallbackResponseAdapter<T, R> = (response: R) => LoadResult<T>
+
+export type CallbackDedupe = 'tick' | 'in-flight'
 
 export type CallbackSortFn = (sort: SortState) => void
 export type CallbackKeysetPaginationFn = (state: KeysetPaginationState) => void
@@ -24,13 +28,26 @@ export type CallbackOffsetPaginationFn = (state: OffsetPaginationState) => void
 
 const PAGE_STATE_KEY = 'page'
 
-export interface CallbackDataProviderConfig<T = unknown> extends DataProviderConfig {
+export interface CallbackDataProviderConfig<T = unknown, R = LoadResult<T>> extends DataProviderConfig {
   /**
    * Required: loads data. Receives the current sort (`sortField`/`sortOrder`), the non-empty
-   * filters of the state provider (`searchParams`) and the current pagination states.
+   * filters of the state provider (`searchParams`), the base `params` and the current pagination states.
    * A returned `pagination` updates the offset pagination state (when enabled).
    */
-  loadFn: CallbackLoadFn<T>
+  loadFn: CallbackLoadFn<T, R>
+  /**
+   * Optional: maps what `loadFn` resolves to (a server envelope) to items and pagination.
+   * Without it `loadFn` must resolve to a `LoadResult`.
+   */
+  responseAdapter?: CallbackResponseAdapter<T, R>
+  /** Optional: base params handed to `loadFn` as `options.params` on every load. Replace them with `setParams()`. */
+  params?: Record<string, unknown>
+  /**
+   * Optional: share one `loadFn` call between identical loads (same sort, filters, params and pagination).
+   * `'tick'` shares within the same tick, `'in-flight'` for as long as the first call is pending.
+   * Off by default: every load calls `loadFn`.
+   */
+  dedupe?: CallbackDedupe
   /** Optional: custom sort handler. Sort state is always stored internally as well. */
   sortFn?: CallbackSortFn
   /**
@@ -57,30 +74,52 @@ export interface CallbackDataProviderConfig<T = unknown> extends DataProviderCon
  * Only the most recent load() updates items, pagination and the loading flag;
  * responses of superseded requests are returned to their caller but otherwise ignored.
  */
-export class CallbackDataProvider<T = unknown> implements DataProvider<T> {
-  private readonly config: CallbackDataProviderConfig<T>
+export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements DataProvider<T> {
+  private readonly config: CallbackDataProviderConfig<T, R>
   private readonly stateProvider: StateProvider
+  private params: Record<string, unknown>
   private loading = ref(false)
   private items = ref<T[]>([])
   private sortState: SortState | null = null
   private keysetState: KeysetPaginationState | null = null
   private offsetState: Ref<OffsetPaginationState | null> = ref(null)
   private latestRequestId = 0
+  private sharedLoad: { key: string, requestId: number, result: Promise<LoadResult<T>> } | null = null
 
-  constructor(config: CallbackDataProviderConfig<T>) {
+  constructor(config: CallbackDataProviderConfig<T, R>) {
     this.config = config
     this.stateProvider = config.stateProvider ?? new InMemoryStateProvider()
+    this.params = { ...config.params }
   }
 
-  async load(options?: LoadOptions): Promise<LoadResult<T>> {
+  load(options?: LoadOptions): Promise<LoadResult<T>> {
+    if (!this.config.dedupe) return this.request(++this.latestRequestId, options)
+    let key: string | null
+    try {
+      key = JSON.stringify([options ?? this.currentLoadOptions(), this.keysetState, this.offsetState.value])
+    } catch {
+      key = null
+    }
+    if (key !== null && this.sharedLoad?.key === key && this.sharedLoad.requestId === this.latestRequestId) {
+      return this.sharedLoad.result
+    }
     const requestId = ++this.latestRequestId
+    const result = this.request(requestId, options)
+    if (key !== null) this.share({ key, requestId, result })
+    return result
+  }
+
+  private async request(requestId: number, options?: LoadOptions): Promise<LoadResult<T>> {
     this.loading.value = true
     try {
-      const result = await this.config.loadFn(
+      const response = await this.config.loadFn(
         options ?? this.currentLoadOptions(),
         this.keysetState,
         this.offsetState.value
       )
+      const result = this.config.responseAdapter
+        ? this.config.responseAdapter(response)
+        : response as unknown as LoadResult<T>
       if (requestId === this.latestRequestId) {
         this.items.value = result.items
         this.applyReturnedPagination(result.pagination, result.items.length)
@@ -93,8 +132,29 @@ export class CallbackDataProvider<T = unknown> implements DataProvider<T> {
     }
   }
 
-  async refresh(): Promise<LoadResult<T>> {
+  private share(shared: NonNullable<typeof this.sharedLoad>): void {
+    this.sharedLoad = shared
+    const release = (): void => {
+      if (this.sharedLoad === shared) this.sharedLoad = null
+    }
+    if (this.config.dedupe === 'tick') {
+      void nextTick(release)
+    } else {
+      shared.result.then(release, release)
+    }
+  }
+
+  refresh(): Promise<LoadResult<T>> {
     return this.load()
+  }
+
+  /** Replaces the base params handed to `loadFn`. Does not reload: call `refresh()`. */
+  setParams(params: Record<string, unknown>): void {
+    this.params = { ...params }
+  }
+
+  getParams(): Record<string, unknown> {
+    return { ...this.params }
   }
 
   isLoading(): boolean { return this.loading.value }
@@ -168,6 +228,9 @@ export class CallbackDataProvider<T = unknown> implements DataProvider<T> {
     const searchParams = this.activeFilters()
     if (Object.keys(searchParams).length > 0) {
       options.searchParams = searchParams
+    }
+    if (Object.keys(this.params).length > 0) {
+      options.params = { ...this.params }
     }
     return options
   }
