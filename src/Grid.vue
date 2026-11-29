@@ -16,6 +16,19 @@
       :loading="loading"
     />
 
+    <div
+      v-if="$slots.error && error"
+      class="grid-error"
+      role="alert"
+      data-qa="grid-error"
+    >
+      <slot
+        name="error"
+        :error="error"
+        :retry="retry"
+      />
+    </div>
+
     <slot
       name="table"
       :items="items"
@@ -32,7 +45,7 @@
         :items="items"
         :state-provider="stateProvider"
         :loading="loading"
-        :loaded="loadedOnce"
+        :loaded="loadedOnce && !($slots.error && error)"
         :show-loader="showLoader"
         :loader-mode="loaderMode"
         :show-footer="showFooter"
@@ -210,6 +223,7 @@ defineSlots<{
   empty?: () => void
   loader?: () => void
   overlay?: (props: { loading: boolean }) => void
+  error?: (props: { error: Error, retry: () => Promise<void> }) => void
   expandedRow?: (props: { item: T, depth: number, rowKey: RowKey, toggle: () => void }) => void
   pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void> }) => void
 }>()
@@ -221,7 +235,7 @@ const stateProvider = computed<StateProvider | undefined>(() => {
 provideGridDataProvider(props.dataProvider)
 provideGridState(stateProvider.value)
 
-const { items, loading, loadedOnce, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
+const { items, loading, loadedOnce, error, retry, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
   dataProvider: props.dataProvider,
   stateProvider,
   autoLoad: props.autoLoad,

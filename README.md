@@ -47,7 +47,7 @@ A grid is three separate concerns: **how data is fetched**, **how state is persi
 
 - **DataProvider**: Array, Callback (any HTTP client), Elasticsearch, or your own class. The grid never sees fetch logic.
 - **StateProvider**: InMemory, QueryParams (URL), LocalStorage, or Hash. The grid never sees storage.
-- **Slots and components**: replace `#toolbar`, `#search`, `#table`, `#searchRow`, `#headerCell`, `#row`, `#expandedRow`, `#empty`, `#loader` or `#pagination`. The grid is a default renderer, not the only one.
+- **Slots and components**: replace `#toolbar`, `#search`, `#table`, `#searchRow`, `#headerCell`, `#row`, `#expandedRow`, `#empty`, `#loader`, `#overlay`, `#error` or `#pagination`. The grid is a default renderer, not the only one.
 
 If the defaults work for you, you ship in a few lines. If you need another UI kit or custom Elasticsearch queries, the same primitives compose into your own wrapper (see the [Customizing example](https://einhasad.github.io/vue-datatable/#customizing)).
 
@@ -198,7 +198,7 @@ The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `po
 
 ### Custom providers
 
-Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
+Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
 
 ## Cursor (keyset) pagination
 
@@ -365,7 +365,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | Event | Payload | When |
 |-------|---------|------|
 | `loaded` | none | After each load the Grid starts (mount, sort, page change, filter or state change). A `provider.refresh()` you call yourself does not emit it; await its promise instead. |
-| `error` | `Error` | A load the Grid started rejected. |
+| `error` | `Error` | A load the Grid started rejected. To render the failure, use the `#error` slot. |
 | `expand` | `(item: T, ctx: { depth: number; rowKey: RowKey })` | A row was expanded. |
 | `collapse` | `(item: T, ctx: { depth: number; rowKey: RowKey })` | A row was collapsed. |
 
@@ -382,6 +382,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `#expandedRow` | `{ item, depth, rowKey, toggle }` | Panel rendered below an expanded row. |
 | `#empty` | none | Empty state. |
 | `#loader` | none | Content of the loading row. |
+| `#error` | `{ error: Error, retry: () => Promise<void> }` | Shown above the table while the last load has failed, see [Load errors](#load-errors). Without the slot nothing is rendered for an error. |
 | `#overlay` | `{ loading: boolean }` | Content of the overlay in `loaderMode="overlay"`. Always rendered; `loading` is `true` while a reload keeps the rows on screen. |
 | `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void> }` | Pager. Rendered only when the provider has offset pagination. |
 
@@ -422,6 +423,42 @@ const columns: Column<Row>[] = [{ key: 'name', label: 'Name' }]
 - While there are no rows to keep (the first load, or a reload of an empty result) the loading row with `#loader` shows instead, so the table keeps a height.
 - `showLoader: false` turns off both the loading row and the overlay.
 - The default styles need the table wrapper for positioning; when you replace `#table`, render `GridTable` with `loader-mode` yourself or draw your own overlay from the slot's `loading`.
+
+### Load errors
+
+A failed load emits `@error`. To show it in the grid, fill the `#error` slot:
+
+```vue
+<template>
+  <Grid :data-provider="provider" :columns="columns">
+    <template #error="{ error, retry }">
+      <p>Could not load the users: {{ error.message }}</p>
+      <button type="button" @click="retry">Try again</button>
+    </template>
+  </Grid>
+</template>
+
+<script setup lang="ts">
+import { Grid, CallbackDataProvider, type Column } from '@einhasad-vue/datatable-vue'
+
+interface User { id: number; name: string }
+
+const provider = new CallbackDataProvider<User>({
+  loadFn: async () => {
+    const response = await fetch('/api/users')
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return { items: (await response.json()) as User[] }
+  }
+})
+const columns: Column<User>[] = [{ key: 'name', label: 'Name' }]
+</script>
+```
+
+- The slot renders inside `<div class="grid-error" role="alert" data-qa="grid-error">` above the table, so a screen reader announces it. Without the slot the Grid renders nothing for an error.
+- `error` is the failure of the last load the Grid started (mount, sort, page, filter or state change, `retry`). A value that is not an `Error` is wrapped in one. When the provider implements the optional `getError()`, the slot shows that instead, which also covers loads you start yourself.
+- `retry()` reloads through the Grid. Its promise never rejects, so it is safe as a click handler; a failed retry emits `@error` again and replaces `error`.
+- The error stays on screen while a retry runs and goes away when a load finishes without failing. The failure of a load that a newer load has replaced is ignored.
+- Rows of the last successful load stay in the table under the error. While the error shows, the empty state is not rendered.
 
 ## Columns
 
@@ -664,6 +701,7 @@ Inside custom cell components, `useRowState()` reads and changes the same row fl
 - Rows with `onRowClick` and cells with `action` are focusable and activate on Enter/Space.
 - The loader, the loading overlay, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
 - The grid root carries `aria-busy="true"` while it loads and before its first load has finished.
+- The `#error` slot renders inside a `role="alert"` container.
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
 - Controls you render through `component` need their own accessible name (for example `aria-label` on an icon button).
 

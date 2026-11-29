@@ -465,6 +465,11 @@
                 <td>Custom loader UI shown while loading when <code>showLoader</code> is on.</td>
               </tr>
               <tr>
+                <td><code>#error</code></td>
+                <td><code>{ error, retry }</code></td>
+                <td>Shown above the table in a <code>role="alert"</code> container while the last load has failed. <code>retry()</code> reloads. See <a href="#error-state">Load Errors</a>.</td>
+              </tr>
+              <tr>
                 <td><code>#overlay</code></td>
                 <td><code>{ loading }</code></td>
                 <td>Content of the overlay in <code>loader-mode="overlay"</code>. <code>loading</code> is true while a reload keeps the rows on screen.</td>
@@ -1004,6 +1009,24 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="error-state"
+        class="demo-section"
+      >
+        <h2>Load Errors</h2>
+        <p>
+          A failed load emits <code>@error</code>; the <code>#error</code> slot renders it in the grid, with the
+          <code>error</code> and a <code>retry</code> function. Tick "Server is down" and sort a column: the error
+          appears above the rows the grid already has. Untick it and press "Try again".
+        </p>
+        <ExampleFrame
+          file="ErrorStateExample.vue"
+          :source="errorStateSource"
+        >
+          <ErrorStateExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="expandable-rows"
         class="demo-section"
       >
@@ -1187,6 +1210,7 @@ import CustomColumnsExample from './components/CustomColumnsExample.vue'
 import RowActionsExample from './components/RowActionsExample.vue'
 import CustomizingExample from './components/CustomizingExample.vue'
 import LoadingStatesExample from './components/LoadingStatesExample.vue'
+import ErrorStateExample from './components/ErrorStateExample.vue'
 import ExpandableRowsExample from './components/ExpandableRowsExample.vue'
 import ExpandedRowSlotExample from './components/ExpandedRowSlotExample.vue'
 import MassActionExample from './components/MassActionExample.vue'
@@ -1209,6 +1233,7 @@ import customColumnsSource from './components/CustomColumnsExample.vue?raw'
 import rowActionsSource from './components/RowActionsExample.vue?raw'
 import customizingSource from './components/CustomizingExample.vue?raw'
 import loadingStatesSource from './components/LoadingStatesExample.vue?raw'
+import errorStateSource from './components/ErrorStateExample.vue?raw'
 import expandableRowsSource from './components/ExpandableRowsExample.vue?raw'
 import expandedRowSlotSource from './components/ExpandedRowSlotExample.vue?raw'
 import massActionSource from './components/MassActionExample.vue?raw'
@@ -1267,7 +1292,8 @@ const navGroups: NavGroup[] = [
       { id: 'custom-columns', title: 'Custom Columns' },
       { id: 'row-actions', title: 'Row Actions' },
       { id: 'customizing', title: 'Customizing' },
-      { id: 'loading-states', title: 'Loading States' }
+      { id: 'loading-states', title: 'Loading States' },
+      { id: 'error-state', title: 'Load Errors' }
     ]
   },
   {

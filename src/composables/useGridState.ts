@@ -23,6 +23,8 @@ interface UseGridStateReturn<T> {
   items: ComputedRef<T[]>
   loading: ComputedRef<boolean>
   loadedOnce: Ref<boolean>
+  error: ComputedRef<Error | null>
+  retry: () => Promise<void>
   sortState: ComputedRef<SortState | null>
   paginationState: ComputedRef<PaginationInfo | null>
   handleSort: (field: string, order: SortOrder) => void
@@ -43,6 +45,10 @@ function sortKey(sort: SortState | null | undefined): string {
   return sort?.order ? `${sort.field}:${sort.order}` : ''
 }
 
+function toError(reason: unknown): Error {
+  return reason instanceof Error ? reason : new Error(String(reason))
+}
+
 function safeGetOffsetPagination<T>(dp: DataProvider<T>): OffsetPaginationState | null {
   try { return dp.getOffsetPagination() } catch { return null }
 }
@@ -54,9 +60,16 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   const loading = computed(() => dataProvider.isLoading())
 
   const loadedOnce = ref(!options.autoLoad && !dataProvider.isLoading())
+  const gridLoadError = ref<Error | null>(null)
+  let latestGridLoad = 0
   watch(loading, (isLoading, wasLoading) => {
-    if (wasLoading && !isLoading) loadedOnce.value = true
+    if (wasLoading && !isLoading) {
+      loadedOnce.value = true
+      gridLoadError.value = null
+    }
   }, { flush: 'sync' })
+
+  const error = computed<Error | null>(() => dataProvider.getError?.() ?? gridLoadError.value)
 
   const sortVersion = ref(0)
   const sortState = computed<SortState | null>(() => {
@@ -79,17 +92,24 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   })
 
   async function refresh(): Promise<LoadResult<T>> {
+    const gridLoad = ++latestGridLoad
     try {
       const result = await dataProvider.refresh()
+      if (gridLoad === latestGridLoad) gridLoadError.value = null
       sortVersion.value++
       emit('loaded')
       return result
-    } catch (error) {
-      emit('error', error as Error)
-      throw error
+    } catch (reason) {
+      if (gridLoad === latestGridLoad) gridLoadError.value = toError(reason)
+      emit('error', reason as Error)
+      throw reason
     } finally {
       if (!dataProvider.isLoading()) loadedOnce.value = true
     }
+  }
+
+  function retry(): Promise<void> {
+    return refresh().then(() => {}, () => {})
   }
 
   function handleSort(field: string, order: SortOrder): void {
@@ -154,5 +174,5 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     }
   )
 
-  return { items, loading, loadedOnce, sortState, paginationState, handleSort, handleSetPage, refresh }
+  return { items, loading, loadedOnce, error, retry, sortState, paginationState, handleSort, handleSetPage, refresh }
 }

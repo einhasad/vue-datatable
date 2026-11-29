@@ -122,6 +122,7 @@ export interface DataProvider<T = unknown> {
   setSort(sort: SortState): void
   getSort(): SortState|null
   getStateProvider(key: string): StateProvider|null
+  getError?(): Error | null
 
   // --- Keyset (cursor) pagination ---
   /** Set keyset pagination cursor + pageSize. Throws if provider doesn't support it. */
