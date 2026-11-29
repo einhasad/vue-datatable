@@ -34,6 +34,7 @@
   <Grid
     :data-provider="provider"
     :columns="columns"
+    row-key-field="part"
   >
     <template #pagination>
       <div class="demo-cursor-pager">

@@ -120,7 +120,7 @@ const columns: Column<Row>[] = [
 </script>
 ```
 
-The `#pagination` slot renders only when the provider has offset pagination (`getOffsetPagination()` returns a state).
+The `#pagination` slot renders when the provider has offset pagination (`getOffsetPagination()` returns a state) or keyset pagination (`getKeysetPagination()` returns one, see [Cursor (keyset) pagination](#cursor-keyset-pagination)).
 
 ## Data providers
 
@@ -292,7 +292,7 @@ A `composite` aggregation returns its buckets in pages: every response carries a
 
 ```vue
 <template>
-  <Grid :data-provider="provider" :columns="columns">
+  <Grid :data-provider="provider" :columns="columns" row-key-field="part">
     <template #pagination>
       <button type="button" :disabled="!position?.hasPreviousPage" @click="provider.firstCompositePage()">First page</button>
       <button type="button" :disabled="!position?.hasNextPage || provider.isLoading()" @click="provider.nextCompositePage()">Next</button>
