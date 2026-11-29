@@ -51,5 +51,14 @@ describe('CursorPaginationExample', () => {
     expect(new Set(names).size).toBe(35)
     expect(names[34]).toBe('Product 35')
     expect(wrapper.find('.grid-load-more').exists()).toBe(false)
+    expect(wrapper.get('.demo-load-more-end').text()).toBe('All products loaded')
+  })
+
+  it('renders Load More inside the grid, in its pagination slot', async () => {
+    const { wrapper } = mountExample(CursorPaginationExample)
+    await flushPromises()
+
+    expect(wrapper.find('.grid .grid-load-more').exists()).toBe(true)
+    expect(wrapper.find('.demo-load-more-end').exists()).toBe(false)
   })
 })

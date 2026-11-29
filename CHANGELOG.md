@@ -13,6 +13,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 
 ### Changed
 - **Types: `DataProvider.getStateProvider(key?: string)` returns `StateProvider`, no longer `StateProvider | null`,** and its key is optional. The built-in providers always had a state provider, so `provider.getStateProvider()` needs no null check anymore. What to do: a custom provider that returned `null` now fails to compile; return an `InMemoryStateProvider` kept in a field instead. At runtime the Grid still accepts `null` and renders without a state provider.
+- The `#pagination` slot is also rendered for a provider that has only keyset pagination; before, it rendered only with offset pagination. For such a provider `pagination` is `{ currentPage: 1, totalPages: 0, totalItems: 0, pageSize }`, so a `PagePagination` in the slot still renders nothing, but any other markup you put in the slot now shows. Guard it with `v-if="!keyset"` if it is for numbered pages only.
 - The empty state (`emptyText` / `#empty`) is rendered only after the first load has finished; before, "No results found" showed until the first response arrived (always with `showLoader: false`, for one frame otherwise). With `autoLoad: false` and an idle provider nothing changes. Remove your own "initial load done" guard around `#empty`.
 - `aria-busy` on the grid root is also `true` before the first load has finished, not only while the provider loads.
 - **Breaking: filter values are `string | string[]`** (exported as `FilterValue`). `StateProvider.getFilter()`, `getValue()`, `getAllFilters()`, `getAllValues()` and `state.filters` return `string | string[]`, the setters accept it, and `LoadOptions.searchParams` (the first argument of `CallbackDataProvider`'s `loadFn`) is `Record<string, string | string[]>`. What to do:
@@ -29,6 +30,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- The `#pagination` slot gets `keyset` (the provider's keyset state or `null`), `hasMore`, `loadMore()` and `loading`, everything a "load more" button or `ScrollPagination` needs. `loadMore()` loads the next page through the Grid and never rejects.
 - Bulk row selection: `useRowSelection({ dataProvider })` returns `selectedKeys`, `allOnPageSelected`, `someOnPageSelected`, `isSelected`, `toggle`, `togglePage`, `clear` and the `rowStateProvider` that holds the selection (the `selected` flag of the existing row state). `selectionColumn(selection)` returns a checkbox column with a "select all on this page" header checkbox (indeterminate for a partly selected page) and accessible names. Types `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions` are exported.
 - Test hooks, all additive: `PagePagination` buttons and summary carry `data-qa` (`grid-page-prev`, `grid-page-next`, `grid-page-<number>`, `grid-pagination-summary`); header, filter, body and footer cells carry `data-column-key` (the column `key`, else its `sort` field); the sort button carries `data-qa="sort-<field>"`. `getColumnKey(column)` is exported.
 - `rowDataQa: 'index' | 'key'` prop on `Grid` and `GridTable`. `'key'` builds the row's `data-qa` from the row key (`row-42`) instead of its position. The default `'index'` keeps `row-0`, `row-1`, ...
@@ -50,6 +52,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - The column filter input shows one focus ring (on `.grid-search-input-wrap`) even when the page has its own global `:focus-visible` outline.
 
 ### Demo site
+- Cursor Pagination example renders its Load More button in the Grid's `#pagination` slot and keeps the loaded rows on screen while the next page loads.
 - Mass Action example uses `useRowSelection()` and `selectionColumn()` instead of its hand-written checkbox column, and gains a "select all on this page" checkbox.
 - Infinite Scroll example keeps the visible rows in place when its 100-row window slides forward, so reaching the bottom loads one page instead of jumping.
 - Filter inputs show a single focus ring in the demo theme.

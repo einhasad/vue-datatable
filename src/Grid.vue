@@ -138,13 +138,17 @@
       name="pagination"
       :pagination="paginationState"
       :set-page="handleSetPage"
+      :keyset="keysetState"
+      :has-more="hasMore"
+      :load-more="loadMore"
+      :loading="loading"
     />
   </div>
 </template>
 
 <script setup lang="ts" generic="T">
 import { computed, provide } from 'vue'
-import type { Column, FilterComponents, RowOptions, SortState, SortOrder, PaginationInfo, DataProvider, RowKey, RowStateProvider } from './types'
+import type { Column, FilterComponents, RowOptions, SortState, SortOrder, PaginationInfo, KeysetPaginationState, DataProvider, RowKey, RowStateProvider } from './types'
 import type { StateProvider } from './state'
 import GridTable from './GridTable.vue'
 import { useGridState } from './composables/useGridState'
@@ -230,7 +234,7 @@ defineSlots<{
   overlay?: (props: { loading: boolean }) => void
   error?: (props: { error: Error, retry: () => Promise<void> }) => void
   expandedRow?: (props: { item: T, depth: number, rowKey: RowKey, toggle: () => void }) => void
-  pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void> }) => void
+  pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void>, keyset: KeysetPaginationState | null, hasMore: boolean, loadMore: () => Promise<void>, loading: boolean }) => void
 }>()
 
 const stateProvider = computed<StateProvider | undefined>(() => {
@@ -240,7 +244,7 @@ const stateProvider = computed<StateProvider | undefined>(() => {
 provideGridDataProvider(props.dataProvider)
 provideGridState(stateProvider.value)
 
-const { items, loading, loadedOnce, error, retry, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
+const { items, loading, loadedOnce, error, retry, sortState, paginationState, keysetState, hasMore, loadMore, handleSort, handleSetPage } = useGridState<T>({
   dataProvider: props.dataProvider,
   stateProvider,
   autoLoad: props.autoLoad,

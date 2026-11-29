@@ -204,22 +204,23 @@ Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `ge
 
 ## Cursor (keyset) pagination
 
-Keyset pagination uses the last loaded item as a cursor. With `CallbackDataProvider`, enable it with `keysetPaginationFn`, read the cursor in `loadFn` and store the next one with `setKeysetPagination()`:
+Keyset pagination uses the last loaded item as a cursor. With `CallbackDataProvider`, enable it with `keysetPaginationFn`, read the cursor in `loadFn` and store the next one with `setKeysetPagination()`. The `#pagination` slot of the Grid gives you what a "load more" control needs:
 
 ```vue
 <template>
-  <Grid :data-provider="provider" :columns="columns" />
-  <button type="button" :disabled="!hasNextPage" @click="loadMore">Load more</button>
+  <Grid :data-provider="provider" :columns="columns" loader-mode="overlay">
+    <template #pagination="{ hasMore, loadMore, loading }">
+      <button v-if="hasMore" type="button" :disabled="loading" @click="loadMore">Load more</button>
+    </template>
+  </Grid>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import { Grid, CallbackDataProvider, type Column } from '@einhasad-vue/datatable-vue'
 
 interface Product { id: number; name: string }
 
 const pageSize = 20
-const hasNextPage = ref(false)
 let loaded: Product[] = []
 
 async function fetchAfter(lastId: number | null, limit: number): Promise<Product[]> {
@@ -240,13 +241,9 @@ const provider = new CallbackDataProvider<Product>({
     })
     return { items: loaded }
   },
-  keysetPaginationFn: (state) => { hasNextPage.value = state.hasNextPage }
+  keysetPaginationFn: () => {}
 })
 provider.setKeysetPagination({ cursor: null, pageSize, hasNextPage: false })
-
-async function loadMore(): Promise<void> {
-  if (!provider.isLoading()) await provider.load()
-}
 
 const columns: Column<Product>[] = [
   { key: 'id', label: 'ID' },
@@ -257,7 +254,19 @@ const columns: Column<Product>[] = [
 
 When the sort or a filter changes (from the grid, the state provider or the URL), the Grid sets the keyset `cursor` back to `null` before it reloads, like it goes back to page 1 with numbered pages. `pageSize` and `hasNextPage` are kept and `keysetPaginationFn` is called with the reset state. A `loadFn` that accumulates rows, like the one above, starts its list again when it sees a `null` cursor.
 
-For infinite scroll, render `<ScrollPagination :pagination="{ hasMore: () => hasNextPage }" :loading="provider.isLoading()" @load-more="loadMore" />` below the grid. It watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size). Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`.
+The slot is rendered when the provider has keyset pagination (`getKeysetPagination()` returns a state), offset pagination, or both. Its props:
+
+| Slot prop | Meaning |
+|-----------|---------|
+| `keyset` | The provider's `KeysetPaginationState` (`cursor`, `pageSize`, `hasNextPage`), or `null` for a provider without keyset pagination. Read again after every load. |
+| `hasMore` | `keyset.hasNextPage`; for an offset-only provider, whether a page follows the current one. |
+| `loadMore()` | Loads the next page through the Grid: with keyset pagination it reloads with the stored cursor (your `loadFn` appends, as above), with offset pagination it goes to the next page. Does nothing while a load runs or when `hasMore` is false. Its promise never rejects; a failed page emits `@error` and can be tried again. |
+| `loading` | The provider is loading. |
+| `pagination`, `setPage` | As for numbered pages. For a keyset-only provider `pagination` is `{ currentPage: 1, totalPages: 0, totalItems: 0, pageSize }`, so a `PagePagination` bound to it renders nothing. |
+
+`loader-mode="overlay"` keeps the loaded rows on screen while the next page loads.
+
+For infinite scroll, render `<ScrollPagination :pagination="{ hasMore: () => hasMore }" :loading="loading" @load-more="loadMore" />` in the same slot. It watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size). Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`.
 
 ## State providers
 
@@ -390,7 +399,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `#loader` | none | Content of the loading row. |
 | `#error` | `{ error: Error, retry: () => Promise<void> }` | Shown above the table while the last load has failed, see [Load errors](#load-errors). Without the slot nothing is rendered for an error. |
 | `#overlay` | `{ loading: boolean }` | Content of the overlay in `loaderMode="overlay"`. Always rendered; `loading` is `true` while a reload keeps the rows on screen. |
-| `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void> }` | Pager. Rendered only when the provider has offset pagination. |
+| `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void>, keyset: KeysetPaginationState \| null, hasMore: boolean, loadMore: () => Promise<void>, loading: boolean }` | Pager or "load more" control. Rendered when the provider has offset or keyset pagination, see [Cursor (keyset) pagination](#cursor-keyset-pagination). |
 
 Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1, sets a keyset cursor back to `null`, and reloads once.
 

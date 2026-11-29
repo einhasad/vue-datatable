@@ -2,25 +2,34 @@
   <Grid
     :data-provider="provider"
     :columns="columns"
-  />
-  <button
-    v-if="hasNextPage"
-    type="button"
-    class="grid-load-more demo-load-more-btn"
-    :disabled="provider.isLoading()"
-    @click="loadMore"
+    loader-mode="overlay"
   >
-    {{ provider.isLoading() ? 'Loading...' : 'Load More' }}
-  </button>
+    <template #pagination="{ hasMore, loadMore, loading }">
+      <button
+        v-if="hasMore"
+        type="button"
+        class="grid-load-more demo-load-more-btn"
+        :disabled="loading"
+        @click="loadMore"
+      >
+        {{ loading ? 'Loading...' : 'Load More' }}
+      </button>
+      <p
+        v-else
+        class="demo-load-more-end"
+        role="status"
+      >
+        All products loaded
+      </p>
+    </template>
+  </Grid>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import {
   Grid,
   CallbackDataProvider,
   type Column,
-  type KeysetPaginationState,
 } from '@einhasad-vue/datatable-vue'
 
 interface Product {
@@ -43,7 +52,6 @@ function fetchProductsAfter(lastId: number | null, limit: number): Promise<Produ
   return Promise.resolve(products.filter(p => lastId === null || p.id > lastId).slice(0, limit + 1))
 }
 
-const hasNextPage = ref(false)
 let loaded: Product[] = []
 
 const provider = new CallbackDataProvider<Product>({
@@ -59,16 +67,9 @@ const provider = new CallbackDataProvider<Product>({
     })
     return { items: loaded }
   },
-  keysetPaginationFn: (state: KeysetPaginationState) => {
-    hasNextPage.value = state.hasNextPage
-  },
+  keysetPaginationFn: () => {},
 })
 provider.setKeysetPagination({ cursor: null, pageSize, hasNextPage: false })
-
-async function loadMore(): Promise<void> {
-  if (provider.isLoading() || !provider.getKeysetPagination()?.hasNextPage) return
-  await provider.load()
-}
 
 const columns: Column<Product>[] = [
   { key: 'id', label: 'ID' },
@@ -77,3 +78,12 @@ const columns: Column<Product>[] = [
   { key: 'category', label: 'Category' },
 ]
 </script>
+
+<style scoped>
+.demo-load-more-end {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  text-align: center;
+}
+</style>

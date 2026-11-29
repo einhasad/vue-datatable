@@ -31,6 +31,9 @@ interface UseGridStateReturn<T> {
   retry: () => Promise<void>
   sortState: ComputedRef<SortState | null>
   paginationState: ComputedRef<PaginationInfo | null>
+  keysetState: ComputedRef<KeysetPaginationState | null>
+  hasMore: ComputedRef<boolean>
+  loadMore: () => Promise<void>
   handleSort: (field: string, order: SortOrder) => void
   handleSetPage: (page: number) => Promise<void>
   refresh: () => Promise<LoadResult<T>>
@@ -113,9 +116,25 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
 
   const rawPagination = computed<OffsetPaginationState | null>(() => safeGetOffsetPagination(dataProvider))
 
+  const keysetVersion = ref(0)
+  const keysetState = computed<KeysetPaginationState | null>(() => {
+    void keysetVersion.value
+    void dataProvider.isLoading()
+    const keyset = safeGetKeysetPagination(dataProvider)
+    return keyset ? { ...keyset } : null
+  })
+
   const paginationState = computed<PaginationInfo | null>(() => {
     const offset = rawPagination.value
-    return offset ? toPaginationInfo(offset) : null
+    if (offset) return toPaginationInfo(offset)
+    const keyset = keysetState.value
+    return keyset ? { currentPage: 1, totalPages: 0, totalItems: 0, pageSize: keyset.pageSize } : null
+  })
+
+  const hasMore = computed<boolean>(() => {
+    if (keysetState.value) return keysetState.value.hasNextPage
+    const pagination = paginationState.value
+    return pagination !== null && pagination.currentPage < pagination.totalPages
   })
 
   async function refresh(): Promise<LoadResult<T>> {
@@ -131,6 +150,7 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
       emit('error', reason as Error)
       throw reason
     } finally {
+      keysetVersion.value++
       if (!dataProvider.isLoading()) loadedOnce.value = true
     }
   }
@@ -156,6 +176,7 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     const keyset = safeGetKeysetPagination(dataProvider)
     if (keyset && keyset.cursor !== null) {
       dataProvider.setKeysetPagination({ ...keyset, cursor: null })
+      keysetVersion.value++
     }
   }
 
@@ -187,6 +208,13 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     await refresh()
   }
 
+  function loadMore(): Promise<void> {
+    if (dataProvider.isLoading() || !hasMore.value) return Promise.resolve()
+    const offset = keysetState.value ? null : safeGetOffsetPagination(dataProvider)
+    const nextPage = offset ? handleSetPage(offset.page + 1) : refresh()
+    return nextPage.then(() => {}, () => {})
+  }
+
   onMounted(() => {
     if (options.autoLoad) {
       refresh().catch(() => {})
@@ -216,5 +244,5 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     }
   )
 
-  return { items, loading, loadedOnce, error, retry, sortState, paginationState, handleSort, handleSetPage, refresh }
+  return { items, loading, loadedOnce, error, retry, sortState, paginationState, keysetState, hasMore, loadMore, handleSort, handleSetPage, refresh }
 }

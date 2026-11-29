@@ -493,8 +493,8 @@
               </tr>
               <tr>
                 <td><code>#pagination</code></td>
-                <td><code>{ pagination, setPage }</code></td>
-                <td>Pagination renderer, shown when the provider has page (offset) pagination. Pair with the lib's <code>&lt;PagePagination&gt;</code> or your own.</td>
+                <td><code>{ pagination, setPage, keyset, hasMore, loadMore, loading }</code></td>
+                <td>Pagination renderer, shown when the provider has page (offset) or cursor (keyset) pagination. Pair <code>pagination</code> and <code>setPage</code> with the lib's <code>&lt;PagePagination&gt;</code>, or <code>hasMore</code>, <code>loadMore</code> and <code>loading</code> with a "load more" button.</td>
               </tr>
             </tbody>
           </table>
@@ -864,6 +864,8 @@ await dataProvider.refresh()</code></pre>
         <p>
           Cursor-based pagination with a "Load More" button. Ideal for infinite-scroll interfaces and
           mobile-friendly experiences where numbered pages feel unnatural. 35 products, 8 per load.
+          The button lives in the Grid's <code>#pagination</code> slot, which hands it <code>hasMore</code>,
+          <code>loadMore</code> and <code>loading</code>.
         </p>
         <ExampleFrame
           file="CursorPaginationExample.vue"
