@@ -2,6 +2,7 @@ import {
   Grid,
   ArrayDataProvider,
   CallbackDataProvider,
+  ElasticSearchDataProvider,
   InMemoryStateProvider,
   PagePagination,
   toQueryParams,
@@ -11,6 +12,7 @@ import {
   useInfiniteScroll,
   type Column,
   type DataProvider,
+  type ElasticsearchDataProviderConfig,
   type FilterValue,
   type StateProvider
 } from '@einhasad-vue/datatable-vue'
@@ -144,3 +146,20 @@ export const scrollMore: Promise<void> = scroll.loadMore()
 
 // @ts-expect-error mode is required
 export const scrollWithoutMode = useInfiniteScroll(provider, { pageSize: 20 })
+
+const elasticProvider = new ElasticSearchDataProvider<Repo>({
+  url: '/search',
+  alwaysFilters: [{ term: { archived: false } }],
+  filtersIn: 'query',
+  clauses: { name: ElasticSearchDataProvider.termClause('name.keyword') },
+  beforeLoad: (current) => current.setAggregations({ total: { value_count: { field: 'id' } } })
+})
+elasticProvider.registerClause('owner', (value) => (Array.isArray(value) ? null : { term: { owner: value } }))
+elasticProvider.unregisterClause('owner')
+
+export const elasticAsDataProvider: DataProvider<Repo> = elasticProvider
+
+export const untypedElasticConfig: ElasticsearchDataProviderConfig = { url: '/search' }
+
+// @ts-expect-error unknown place for the filters
+export const wrongFiltersIn: ElasticsearchDataProviderConfig = { url: '/search', filtersIn: 'must' }

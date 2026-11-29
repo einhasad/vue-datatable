@@ -9,7 +9,7 @@ import type {
   KeysetPaginationState,
   OffsetPaginationState
 } from '../types'
-import type { StateProvider } from '../state/StateProvider'
+import type { FilterValue, StateProvider } from '../state/StateProvider'
 import { QueryParamsStateProvider } from '../state/QueryParamsStateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
 import { toError } from './loadError'
@@ -69,9 +69,15 @@ export class DefaultElasticResponseAdapter implements ElasticResponseAdapter {
 }
 
 /**
+ * Builds the query clause of one state-provider filter. Receives the filter's value
+ * (never empty); return `null` or `undefined` to add no clause.
+ */
+export type ElasticClauseFn = (value: FilterValue) => unknown
+
+/**
  * Constructor parameters for ElasticsearchDataProvider
  */
-export interface ElasticsearchDataProviderConfig {
+export interface ElasticsearchDataProviderConfig<T = unknown> {
   url: string
   index?: string
   pageSize?: number
@@ -84,6 +90,17 @@ export interface ElasticsearchDataProviderConfig {
   aggregations?: Record<string, unknown>
   sourceFields?: string[]
   trackTotalHits?: boolean
+  /** Clause builders keyed by filter name: a filter with a value in the state provider becomes a query clause. */
+  clauses?: Record<string, ElasticClauseFn>
+  /** Clauses added to every request, before the filter clauses. */
+  alwaysFilters?: unknown[]
+  /**
+   * Where `alwaysFilters` and the filter clauses go. `'post_filter'` (default) filters the hits after
+   * aggregations ran; `'query'` puts them in `bool.filter` of the query, so they filter aggregations too.
+   */
+  filtersIn?: 'post_filter' | 'query'
+  /** Called at the start of every load, before the request is built, for example to rebuild aggregations. */
+  beforeLoad?: (provider: ElasticSearchDataProvider<T>) => void
 }
 
 /**
@@ -102,6 +119,10 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private readonly defaultSortValue?: unknown[]
   private readonly sourceFieldsValue?: string[] | boolean
   private readonly trackTotalHitsValue: boolean
+  private readonly clauses: Map<string, ElasticClauseFn>
+  private readonly alwaysFilters: unknown[]
+  private readonly filtersIn: 'post_filter' | 'query'
+  private readonly beforeLoad?: (provider: ElasticSearchDataProvider<T>) => void
 
   private loading: Ref<boolean>
   private items: Ref<T[]>
@@ -119,7 +140,11 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private offsetPaginationState: Ref<OffsetPaginationState | null> = ref(null)
   private searchAfter: unknown[] | null = null
 
-  constructor(config: ElasticsearchDataProviderConfig) {
+  constructor(config: ElasticsearchDataProviderConfig<T>) {
+    this.clauses = new Map(Object.entries(config.clauses ?? {}))
+    this.alwaysFilters = config.alwaysFilters ?? []
+    this.filtersIn = config.filtersIn ?? 'post_filter'
+    this.beforeLoad = config.beforeLoad
     this.url = config.url
     this.esIndex = config.index
     this.pageSize = config.pageSize ?? 20
@@ -173,9 +198,34 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     return response.json()
   }
 
+  private filterClauses(): unknown[] {
+    const clauses = [...this.alwaysFilters]
+    for (const [name, buildClause] of this.clauses) {
+      const value = this.stateProvider.getFilter(name)
+      if (value === null || value.length === 0) continue
+      const clause = buildClause(value)
+      if (clause != null) clauses.push(clause)
+    }
+    return clauses
+  }
+
+  private requestQuery(clauses: unknown[]): unknown {
+    if (this.filtersIn !== 'query' || clauses.length === 0) return this.currentQuery ?? { match_all: {} }
+    return this.currentQuery
+      ? { bool: { must: [this.currentQuery], filter: clauses } }
+      : { bool: { filter: clauses } }
+  }
+
+  private requestPostFilter(clauses: unknown[]): unknown {
+    if (this.filtersIn !== 'post_filter' || clauses.length === 0) return this.currentPostFilter
+    return { bool: { must: this.currentPostFilter ? [this.currentPostFilter, ...clauses] : clauses } }
+  }
+
   private buildQuery(options: LoadOptions = { sortOrder: null }): ElasticQuery {
+    const clauses = this.filterClauses()
+    const postFilter = this.requestPostFilter(clauses)
     const query: ElasticQuery = {
-      query: this.currentQuery ?? { match_all: {} },
+      query: this.requestQuery(clauses),
       size: this.pageSize,
       from: this.from
     }
@@ -186,8 +236,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       query.search_after = this.searchAfter
     }
 
-    if (this.currentPostFilter) {
-      query.post_filter = this.currentPostFilter
+    if (postFilter) {
+      query.post_filter = postFilter
     }
 
     const sort = this.buildSort(options)
@@ -196,14 +246,14 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     }
 
     if (this.aggregationsConfig) {
-      if (this.currentPostFilter) {
+      if (postFilter) {
         const filteredAggs: Record<string, unknown> = {}
         for (const [key, agg] of Object.entries(this.aggregationsConfig)) {
           if ((agg as Record<string, unknown>).global !== undefined) {
             filteredAggs[key] = agg
           } else {
             filteredAggs[key] = {
-              filter: this.currentPostFilter,
+              filter: postFilter,
               aggs: { [key]: agg }
             }
           }
@@ -265,6 +315,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       if (options.sortField && options.sortOrder) {
         this.stateProvider.setSort(options.sortField, options.sortOrder)
       }
+      this.beforeLoad?.(this)
 
       const query = this.buildQuery(options)
 
@@ -347,6 +398,17 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
   getElasticQuery(): unknown {
     return this.currentQuery
+  }
+
+  /**
+   * Maps the state-provider filter `name` to a query clause on every load. Replaces a clause of the same name.
+   */
+  registerClause(name: string, buildClause: ElasticClauseFn): void {
+    this.clauses.set(name, buildClause)
+  }
+
+  unregisterClause(name: string): void {
+    this.clauses.delete(name)
   }
 
   setPostFilter(postFilter: unknown): void {
@@ -434,6 +496,13 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
   static buildTermQuery(field: string, value: unknown): unknown {
     return { term: { [field]: value } }
+  }
+
+  /**
+   * Clause builder for exact matches: `term` for one value, `terms` for a multi-value filter.
+   */
+  static termClause(field: string): ElasticClauseFn {
+    return value => Array.isArray(value) ? { terms: { [field]: value } } : { term: { [field]: value } }
   }
 
   static buildRangeQuery(

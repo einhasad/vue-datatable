@@ -255,16 +255,36 @@ toQueryParams(stateProvider, { sortFormat: (sort) => ({ orderBy: `${sort.field}:
 ```ts
 import { ElasticSearchDataProvider } from '@einhasad-vue/datatable-vue'
 
-interface Product { sku: string; title: string }
+interface Product { sku: string; title: string; status: string }
 
 const provider = new ElasticSearchDataProvider<Product>({
   url: '/es/products/_search',
-  pageSize: 20
+  pageSize: 20,
+  alwaysFilters: [{ term: { deleted: false } }],
+  clauses: {
+    status: ElasticSearchDataProvider.termClause('status'),
+    title: (value) => ({ match: { title: value } }),
+    created: (value) => {
+      const [gte, lte] = String(value).split(',')
+      return gte && lte ? { range: { created: { gte, lte } } } : null
+    }
+  }
 })
-provider.setElasticQuery(ElasticSearchDataProvider.buildMatchQuery('title', 'lamp'))
 ```
 
-The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `post_filter`, `aggs`, `_source`, `track_total_hits`) to `url` with `fetch`. Pass `httpClient: (url, body) => Promise<unknown>` to use your own client and `responseAdapter` (an `ElasticResponseAdapter`) when your backend wraps the Elasticsearch response. It does not turn state-provider filters into a query: build the query yourself with `setElasticQuery()` / `setPostFilter()` and the static helpers (`buildMatchQuery`, `buildMultiMatchQuery`, `buildTermQuery`, `buildTermsAggregation`, `buildDateHistogramAggregation`). Other methods: `setFrom()`, `getTotalHits()`, `setAggregations()`, `getAggregations()`, `getRequestBody()`. Passing `router` without `stateProvider` creates a `QueryParamsStateProvider` with prefix `search`.
+The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `post_filter`, `aggs`, `_source`, `track_total_hits`) to `url` with `fetch`. Pass `httpClient: (url, body) => Promise<unknown>` to use your own client and `responseAdapter` (an `ElasticResponseAdapter`) when your backend wraps the Elasticsearch response. Passing `router` without `stateProvider` creates a `QueryParamsStateProvider` with prefix `search`.
+
+Filters of the state provider become query clauses through `clauses`:
+
+- A filter that has a value (from a column `filter`, `useFilterField` or the URL) and a clause builder under its name adds one clause to every request. The builder receives the value, a `string` or a `string[]` for a multi-value filter, and returns the clause; `null` or `undefined` adds none. It is not called for an empty filter. A filter without a builder is not sent.
+- `provider.registerClause(name, builder)` and `provider.unregisterClause(name)` add and remove a builder later, for example from a filter component in `onMounted` / `onBeforeUnmount`. A builder registered under an existing name replaces it.
+- `ElasticSearchDataProvider.termClause(field)` is a ready builder for exact matches: `{ term }` for one value, `{ terms }` for several.
+- `alwaysFilters` are clauses for every request, placed before the filter clauses (a tenant, a status restriction).
+- `filtersIn: 'post_filter'` (default) sends them as `post_filter: { bool: { must: [...] } }`, after a post filter you set with `setPostFilter()`. Aggregations are not filtered by a post filter in Elasticsearch, so the provider wraps every non-`global` aggregation in a `filter` aggregation with the same clauses, as it does for `setPostFilter()`.
+- `filtersIn: 'query'` puts them in the query: `{ bool: { filter: [...] } }`, with the query of `defaultQuery` / `setElasticQuery()` kept in `bool.must`. Use it when the grid renders aggregation buckets (a `composite` aggregation), which a post filter does not reach.
+- `beforeLoad(provider)` runs at the start of every load, before the request body is built: rebuild what depends on the current state there, for example `provider.setAggregations(...)`. When it throws, the load rejects and no request is sent.
+
+Without `clauses` and `alwaysFilters` nothing is derived from the state: build the query yourself with `setElasticQuery()` / `setPostFilter()` and the static helpers (`buildMatchQuery`, `buildMultiMatchQuery`, `buildBoolQuery`, `buildTermQuery`, `buildRangeQuery`, `buildTermsAggregation`, `buildDateHistogramAggregation`). Other methods: `setFrom()`, `getTotalHits()`, `setAggregations()`, `getAggregationConfig()`, `getAggregations()` (the aggregations of the last response) and `getRequestBody()` (the body a load would send now, clauses included, for an export).
 
 - Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. The response of a superseded request still resolves to its own caller.
 - `getError()` returns the failure of the latest load or `null`, like `CallbackDataProvider`.
@@ -1063,7 +1083,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `ElasticClauseFn`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 
