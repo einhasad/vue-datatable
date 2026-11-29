@@ -213,6 +213,8 @@ elasticProvider.unregisterClause('owner')
 
 export const elasticAsDataProvider: DataProvider<Repo> = elasticProvider
 
+export const stateOfElasticProvider: StateProvider = elasticProvider.getStateProvider('default')
+
 const unwrapResult: ElasticResponseAdapterFn<Repo> = (raw) => (raw as { result: ElasticResponse<Repo> }).result
 
 export const elasticWithAdapterFunction: DataProvider<Repo> = new ElasticSearchDataProvider<Repo>({ url: '/search', responseAdapter: unwrapResult })

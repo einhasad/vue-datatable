@@ -33,6 +33,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
 
 ### Fixed
+- Types: `ElasticSearchDataProvider.getStateProvider()` accepts the optional `key` of the `DataProvider` interface, like `ArrayDataProvider` and `CallbackDataProvider`, and ignores it; before, `provider.getStateProvider('default')` on a variable typed with the class did not compile (TS2554).
 - `ElasticSearchDataProvider` ignores the response of a superseded request: only the latest `load()` updates rows, total, aggregations and the loading flag, like `CallbackDataProvider`. Before, an older response that arrived last replaced the newer rows. Remove your own "latest request wins" guard around `httpClient`.
 - `ElasticSearchDataProvider` keeps its total in reactive state, so `getOffsetPagination()` and `getTotalHits()` update when a response arrives and a pager in `#pagination` shows after the first load. Before, the pager stayed hidden until the pagination state was set again. Remove a `setOffsetPagination()` call you made after `load()` only for that.
 - `ElasticSearchDataProvider` with `pageSize: 0` (a request for aggregations only) reports `totalPages: 0` in `getOffsetPagination()`. Before, it was `Infinity`, or `NaN` when there were no hits, so a pager bound to it never ended.

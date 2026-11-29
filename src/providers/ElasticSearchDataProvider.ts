@@ -527,7 +527,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     this.items.value = newRows
   }
 
-  getStateProvider(): StateProvider {
+  getStateProvider(_key?: string): StateProvider {
     return this.stateProvider
   }
 
