@@ -153,11 +153,20 @@ describe('rowDataQa', () => {
     expect(rowHooks(wrapper as ReturnType<typeof mount>)).toEqual(['row-u-10', 'row-u-11', 'row-u-20'])
   })
 
-  it('falls back to the index for a row without a key', () => {
+  it('names a row without a key by its position, apart from the keyed rows', () => {
     const keyless = [{ name: 'No id' }, { id: 7, name: 'With id' }] as unknown as Person[]
     const wrapper = mount(GridTable, { props: { columns: rowColumns, items: keyless, rowDataQa: 'key' } })
 
-    expect(rowHooks(wrapper as ReturnType<typeof mount>)).toEqual(['row-0', 'row-7'])
+    expect(rowHooks(wrapper as ReturnType<typeof mount>)).toEqual(['row-index-0', 'row-7'])
+  })
+
+  it('gives a keyless row no name that a key of another row can have', () => {
+    const mixed = [{ id: 3, name: 'Three' }, { name: 'A' }, { name: 'B' }, { name: 'C' }] as unknown as Person[]
+    const wrapper = mount(GridTable, { props: { columns: rowColumns, items: mixed, rowDataQa: 'key' } })
+    const hooks = rowHooks(wrapper as ReturnType<typeof mount>)
+
+    expect(hooks).toEqual(['row-3', 'row-index-1', 'row-index-2', 'row-index-3'])
+    expect(new Set(hooks).size).toBe(hooks.length)
   })
 
   it('lets rowOptions override data-qa in both modes', () => {

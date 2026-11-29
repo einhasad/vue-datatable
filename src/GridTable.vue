@@ -333,8 +333,9 @@ const flatRows = computed<FlatRow[]>(() => {
 })
 
 function rowDataQaFor(row: FlatRow): string {
-  const ownKey = props.rowDataQa === 'key' ? resolveRowKeyFn.value(row.item) : undefined
-  return `row-${ownKey ?? row.flatIndex}`
+  if (props.rowDataQa === 'index') return `row-${row.flatIndex}`
+  const ownKey = resolveRowKeyFn.value(row.item)
+  return ownKey === undefined ? `row-index-${row.flatIndex}` : `row-${ownKey}`
 }
 
 watch(

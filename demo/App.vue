@@ -412,7 +412,7 @@
                 <td><code>rowDataQa</code></td>
                 <td><code>'index' | 'key'</code></td>
                 <td><code>'index'</code></td>
-                <td>Test hook of a row: <code>data-qa="row-&lt;position&gt;"</code> or, with <code>'key'</code>, <code>data-qa="row-&lt;rowKey&gt;"</code>. Cells carry <code>data-column-key</code>, sort buttons <code>data-qa="sort-&lt;field&gt;"</code>.</td>
+                <td>Test hook of a row: <code>data-qa="row-&lt;position&gt;"</code> or, with <code>'key'</code>, <code>data-qa="row-&lt;rowKey&gt;"</code> (<code>row-index-&lt;position&gt;</code> for a row without a key). Cells carry <code>data-column-key</code>, sort buttons <code>data-qa="sort-&lt;field&gt;"</code>.</td>
               </tr>
             </tbody>
           </table>

@@ -638,7 +638,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `isExpandable` | `(item: T, depth: number) => boolean` | every row | Which rows can be expanded. A row it rejects gets no chevron, see [Expandable rows](#expandable-rows). |
 | `rowStateProvider` | `RowStateProvider` | new `InMemoryRowStateProvider` per Grid | Store for per-row flags such as `expanded`. |
 | `filterComponents` | `Record<string, Component>` | | Your own inputs for the default filter row, keyed by `column.filter.type`, see [Custom filter components](#custom-filter-components). |
-| `rowDataQa` | `'index' \| 'key'` | `'index'` | What the row's `data-qa` is built from: `row-<position>` or `row-<rowKey>`, see [Test hooks](#test-hooks). |
+| `rowDataQa` | `'index' \| 'key'` | `'index'` | What the row's `data-qa` is built from: `row-<position>` or `row-<rowKey>` (`row-index-<position>` for a row without a key), see [Test hooks](#test-hooks). |
 
 ### Events
 
@@ -1126,7 +1126,7 @@ await expect(page.locator('[data-row-key="42"] [data-column-key="status"]')).toH
 await page.locator('[data-qa="grid-page-next"]').click()
 ```
 
-- `row-<n>` changes when the order changes. Set `row-data-qa="key"` on `Grid` (or `GridTable`) to get `data-qa="row-<rowKey>"` instead, built from `rowKey` / `rowKeyField`; a row without a key keeps its position. The default stays `'index'`.
+- `row-<n>` changes when the order changes. Set `row-data-qa="key"` on `Grid` (or `GridTable`) to get `data-qa="row-<rowKey>"` instead, built from `rowKey` / `rowKeyField`; a row without a key gets `data-qa="row-index-<n>"`, so its position cannot be taken for the key of another row. The default stays `'index'`.
 - `rowOptions` and `column.options` can still set their own `data-qa` or `data-column-key`; theirs win.
 - The edge buttons of `PagePagination` are natively `disabled`, without `aria-disabled`: assert `toBeDisabled()`.
 - When you render cells yourself (`#row`, `#headerCell`), `getColumnKey(column)` returns the same value the Grid uses for `data-column-key`.
