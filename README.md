@@ -357,6 +357,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `rowKeyField` | `string` | `'id'` | Item field used as the row `:key`, and as the row-state key when `rowKey` is not set. |
 | `rowKey` | `(item: T) => RowKey \| undefined` | | Row identity for expansion and other row state. Falls back to `item[rowKeyField]`. |
 | `childrenField` | `string \| ((item: T) => T[] \| undefined)` | `'children'` | Where nested child rows are read from. |
+| `isExpandable` | `(item: T, depth: number) => boolean` | every row | Which rows can be expanded. A row it rejects gets no chevron, see [Expandable rows](#expandable-rows). |
 | `rowStateProvider` | `RowStateProvider` | new `InMemoryRowStateProvider` per Grid | Store for per-row flags such as `expanded`. |
 | `filterComponents` | `Record<string, Component>` | | Your own inputs for the default filter row, keyed by `column.filter.type`, see [Custom filter components](#custom-filter-components). |
 
@@ -691,6 +692,35 @@ const columns: Column<Order>[] = [
 </script>
 ```
 
+**Rows that cannot expand (`isExpandable`)**: by default every row gets a chevron. Pass `:is-expandable="(item, depth) => boolean"` to say which rows can expand, for example leaves of a tree or orders without lines:
+
+```vue
+<template>
+  <Grid
+    :data-provider="provider"
+    :columns="columns"
+    :row-key="(item) => item.id"
+    :is-expandable="(item, depth) => depth < 2 && item.childCount > 0"
+  />
+</template>
+
+<script setup lang="ts">
+import { Grid, ArrayDataProvider, type Column } from '@einhasad-vue/datatable-vue'
+
+interface Folder { id: number; name: string; childCount: number; children?: Folder[] }
+
+const provider = new ArrayDataProvider<Folder>({
+  items: [{ id: 1, name: 'Documents', childCount: 3 }, { id: 2, name: 'Empty', childCount: 0 }]
+})
+
+const columns: Column<Folder>[] = [{ key: 'name', label: 'Name', expandToggle: true }]
+</script>
+```
+
+- A rejected row renders a hidden spacer (`.grid-chevron-spacer`, `aria-hidden`) of the chevron's width instead of the button, so the cell text stays aligned and there is no dead control to tab to.
+- A rejected row counts as collapsed even when its `expanded` flag is set: its children and its `#expandedRow` panel are not rendered, `@expand` is not emitted for it, and `RowContext.toggle()` does nothing. `RowContext.isExpandable` is `false`.
+- `depth` is 0 for top-level rows.
+
 Inside custom cell components, `useRowState()` reads and changes the same row flags (`isExpanded`, `toggleExpanded`, `get`, `set`, `toggle`, `delete`, `entries`, `clear`). The third argument of `column.component` is a `RowContext` (`depth`, `rowKey`, `isExpanded`, `isExpandable`, `toggle`, `rowState`).
 
 ## Accessibility
@@ -722,7 +752,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 
 Building blocks for custom layouts:
 
-- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `loaded`, `loaderMode`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). `loaded` defaults to `true`; while it is `false` the empty state is not rendered. Use it inside the `#table` slot to keep the default rendering.
+- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `loaded`, `loaderMode`, `isExpandable`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). `loaded` defaults to `true`; while it is `false` the empty state is not rendered. Use it inside the `#table` slot to keep the default rendering.
 - `GridColumnHeader` renders one header (`column`, `items?`, `sortState?`, `nextSortOrder?`; emits `sort` with a `SortState`).
 - `GridSearch` is the default filter row (`columns`, `stateProvider`, `filterComponents?`; emits `filterChange`). Its cells are keyed by filter name, so hiding or showing a column never hands a cell to another filter.
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).

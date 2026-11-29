@@ -391,6 +391,12 @@
                 <td>Where a row's nested child rows live: a field name or an accessor. Used by the expandable tree.</td>
               </tr>
               <tr>
+                <td><code>isExpandable</code></td>
+                <td><code>(item: T, depth: number) =&gt; boolean</code></td>
+                <td>every row</td>
+                <td>Which rows can be expanded. A rejected row gets a hidden spacer instead of the chevron and counts as collapsed.</td>
+              </tr>
+              <tr>
                 <td><code>rowStateProvider</code></td>
                 <td><code>RowStateProvider</code></td>
                 <td>new <code>InMemoryRowStateProvider</code> per Grid</td>
@@ -1039,6 +1045,8 @@ await dataProvider.refresh()</code></pre>
           only the currently displayed rows.) Expansion state lives in an
           <code>InMemoryRowStateProvider</code> keyed by <code>:row-key</code>, so it survives
           pagination, sort, and filter changes within the session.
+          <code>:is-expandable="(item, depth) =&gt; depth &lt; 2"</code> stops the tree at the third level:
+          those rows get a spacer instead of a chevron.
         </p>
         <ExampleFrame
           file="ExpandableRowsExample.vue"

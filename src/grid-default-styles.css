@@ -400,6 +400,14 @@
   transition: opacity 120ms ease-out, background-color 120ms ease-out;
 }
 
+.grid-chevron-spacer {
+  display: inline-block;
+  width: 1.5rem;
+  min-width: 24px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
 .grid-chevron:hover {
   opacity: 1;
   background-color: var(--grid-chevron-hover-bg, rgba(0, 0, 0, 0.06));

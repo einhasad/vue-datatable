@@ -25,7 +25,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
-- `#error="{ error, retry }"` slot on `Grid`: shown above the table in a `role="alert"` container while the last load the Grid started has failed. `retry()` reloads and never rejects. Without the slot nothing changes, `@error` is emitted as before.
+- `isExpandable: (item, depth) => boolean` prop on `Grid` and `GridTable` decides which rows can be expanded. A rejected row gets a hidden spacer instead of the chevron, counts as collapsed, and reports `RowContext.isExpandable === false`. Without the prop every row is expandable, as before.
+- `#error=""{ error, retry }"` slot on `Grid`: shown above the table in a `role="alert"` container while the last load the Grid started has failed. `retry()` reloads and never rejects. Without the slot nothing changes, `@error` is emitted as before.
 - Optional `getError?(): Error | null` on the `DataProvider` interface. A provider that implements it feeds the `#error` slot, also for loads the Grid did not start. Existing custom providers need no change.
 - `loaderMode: 'replace' | 'overlay'` prop on `Grid` and `GridTable` (default `'replace'`, today's behaviour). In overlay mode a reload keeps rows and footer on screen under `.grid-overlay` (`role="status"`), filled by the new `#overlay="{ loading }"` slot. While there are no rows the loading row shows as before. New optional CSS property `--grid-overlay-bg`.
 - The grid root carries `data-loaded="true"` once the first load has finished (with a result or an error), as a hook for tests and styles. `#table` receives `loaded`, and `GridTable` has a `loaded` prop (default `true`).

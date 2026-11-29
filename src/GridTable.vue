@@ -93,9 +93,10 @@
                 >
                   <template v-if="shouldShowCell(column, row.item)">
                     <ChevronIndent
-                      v-if="column.expandToggle && isExpandableItem(row.item)"
+                      v-if="column.expandToggle && (isExpandable || isExpandableItem(row.item, row.depth))"
                       :depth="row.depth"
-                      :expanded="isExpandedItem(row.item)"
+                      :expanded="isExpandedItem(row.item, row.depth)"
+                      :expandable="isExpandableItem(row.item, row.depth)"
                       @toggle="onToggle(row.item, row.depth)"
                     />
                     <DynamicComponent
@@ -107,7 +108,7 @@
                 </td>
               </tr>
               <tr
-                v-if="$slots.expandedRow && isExpandedItem(row.item) && resolveRowKeyFn(row.item) !== undefined"
+                v-if="$slots.expandedRow && isExpandedItem(row.item, row.depth) && resolveRowKeyFn(row.item) !== undefined"
                 :key="row.key + ':expanded'"
                 :data-row-key="row.key"
                 :data-depth="row.depth"
@@ -221,6 +222,7 @@ const props = withDefaults(defineProps<{
   rowKeyField?: string
   resolveRowKey?: (item: T) => RowKey | undefined
   resolveChildren?: (item: T) => T[] | undefined
+  isExpandable?: (item: T, depth: number) => boolean
   rowStateProvider?: RowStateProvider
   filterComponents?: FilterComponents
 }>(), {
@@ -253,13 +255,14 @@ const resolveRowKeyFn = computed(() => props.resolveRowKey ?? fallbackRowKey)
 const resolveChildrenFn = computed(() => props.resolveChildren ?? fallbackChildren)
 const rowStateProviderEffective = computed(() => props.rowStateProvider ?? new InMemoryRowStateProvider())
 
-function isExpandableItem(_item: T): boolean {
-  return Boolean(props.resolveChildren)
+function isExpandableItem(item: T, depth: number): boolean {
+  return props.isExpandable ? props.isExpandable(item, depth) : Boolean(props.resolveChildren)
 }
 
-function isExpandedItem(item: T): boolean {
+function isExpandedItem(item: T, depth: number): boolean {
   const k = resolveRowKeyFn.value(item)
   if (k === undefined) return false
+  if (props.isExpandable && !props.isExpandable(item, depth)) return false
   return rowStateProviderEffective.value.get(k, 'expanded') === true
 }
 
@@ -270,8 +273,8 @@ function buildRowContext(item: T, depth: number): RowContext | undefined {
   return {
     depth,
     rowKey: k,
-    isExpanded: provider.get(k, 'expanded') === true,
-    isExpandable: isExpandableItem(item),
+    isExpanded: isExpandedItem(item, depth),
+    isExpandable: isExpandableItem(item, depth),
     toggle: () => onToggle(item, depth),
     rowState: {
       get: (flag) => provider.get(k, flag),
@@ -285,6 +288,7 @@ function buildRowContext(item: T, depth: number): RowContext | undefined {
 function onToggle(item: T, depth: number): void {
   const k = resolveRowKeyFn.value(item)
   if (k === undefined) return
+  if (props.isExpandable && !props.isExpandable(item, depth)) return
   const provider = rowStateProviderEffective.value
   const wasExpanded = provider.get(k, 'expanded') === true
   provider.toggle(k, 'expanded')
@@ -326,7 +330,7 @@ const flatRows = computed<FlatRow[]>(() => {
       if (k === undefined && isDevEnvironment()) warnUndefinedRowKey()
       const key = `${prefix}${k ?? `__idx_${idx}`}`
       out.push({ item, depth, key, flatIndex: flat++ })
-      if (isExpandedItem(item)) {
+      if (isExpandedItem(item, depth)) {
         const children = resolveChildrenFn.value(item)
         if (children?.length) walk(children, depth + 1, `${key}/`)
       }
@@ -340,7 +344,7 @@ watch(
   () => props.items,
   (newItems) => {
     for (const item of newItems) {
-      if (!isExpandedItem(item)) continue
+      if (!isExpandedItem(item, 0)) continue
       const children = resolveChildrenFn.value(item)
       if (children && children.length > 0) continue
       const k = resolveRowKeyFn.value(item)

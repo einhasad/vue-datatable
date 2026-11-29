@@ -57,6 +57,7 @@
         :on-sort="handleSort"
         :resolve-row-key="resolveRowKey"
         :resolve-children="resolveChildren"
+        :is-expandable="isExpandable"
         :row-state-provider="rowStateProvider"
         :filter-components="filterComponents"
         @expand="(item, ctx) => emit('expand', item, ctx)"
@@ -168,6 +169,7 @@ const props = withDefaults(defineProps<{
   childrenField?: string | ((item: T) => T[] | undefined)
   /** RowStateProvider instance. Defaults to a fresh InMemoryRowStateProvider per Grid. */
   rowStateProvider?: RowStateProvider
+  isExpandable?: (item: T, depth: number) => boolean
   filterComponents?: FilterComponents
 }>(), {
   showLoader: true,
