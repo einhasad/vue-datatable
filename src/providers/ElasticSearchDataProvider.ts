@@ -60,6 +60,8 @@ export interface ElasticResponseAdapter {
   adapt<T>(raw: unknown): ElasticResponse<T>
 }
 
+export type ElasticResponseAdapterFn<T = unknown> = (raw: unknown) => ElasticResponse<T>
+
 /**
  * Default adapter - assumes response IS the ES response directly
  */
@@ -135,7 +137,8 @@ export interface ElasticsearchDataProviderConfig<T = unknown> {
   index?: string
   pageSize?: number
   httpClient?: ElasticHttpClient
-  responseAdapter?: ElasticResponseAdapter
+  /** Unwraps the Elasticsearch response from what `httpClient` resolves to: a function, or an object with `adapt()`. */
+  responseAdapter?: ElasticResponseAdapter | ElasticResponseAdapterFn<T>
   stateProvider?: StateProvider
   router?: RouterLike
   defaultQuery?: unknown
@@ -177,7 +180,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private readonly url: string
   private readonly esIndex?: string
   private readonly httpClient: ElasticHttpClient
-  private readonly responseAdapter: ElasticResponseAdapter
+  private readonly adaptResponse: ElasticResponseAdapterFn<T>
   private readonly stateProvider: StateProvider
   private readonly defaultSortValue?: unknown[]
   private readonly sourceFieldsValue?: string[] | boolean
@@ -239,7 +242,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     this.items = shallowRef<T[]>([])
 
     this.httpClient = config.httpClient ?? this.defaultHttpClient.bind(this)
-    this.responseAdapter = config.responseAdapter ?? new DefaultElasticResponseAdapter()
+    const adapter = config.responseAdapter ?? new DefaultElasticResponseAdapter()
+    this.adaptResponse = typeof adapter === 'function' ? adapter : raw => adapter.adapt<T>(raw)
 
     this.currentQuery = config.defaultQuery ?? null
 
@@ -468,7 +472,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
         : query
 
       const rawResponse = await this.sendOncePerTick(requestData)
-      const response = this.responseAdapter.adapt<T>(rawResponse)
+      const response = this.adaptResponse(rawResponse)
       if (isObject(response.aggregations)) wrappedByProvider.set(response.aggregations, aggregationsInPostFilter)
 
       const items = this.rowsOf(response)

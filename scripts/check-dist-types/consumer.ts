@@ -16,6 +16,9 @@ import {
   type Column,
   type DataProvider,
   type ElasticCompositePagination,
+  type ElasticResponse,
+  type ElasticResponseAdapter,
+  type ElasticResponseAdapterFn,
   type ElasticsearchDataProviderConfig,
   type FilterValue,
   type StateProvider
@@ -203,6 +206,22 @@ elasticProvider.registerClause('owner', (value) => (Array.isArray(value) ? null 
 elasticProvider.unregisterClause('owner')
 
 export const elasticAsDataProvider: DataProvider<Repo> = elasticProvider
+
+const unwrapResult: ElasticResponseAdapterFn<Repo> = (raw) => (raw as { result: ElasticResponse<Repo> }).result
+
+export const elasticWithAdapterFunction: DataProvider<Repo> = new ElasticSearchDataProvider<Repo>({ url: '/search', responseAdapter: unwrapResult })
+
+export const elasticWithInlineAdapter: DataProvider<Repo> = new ElasticSearchDataProvider<Repo>({
+  url: '/search',
+  responseAdapter: (raw) => (raw as { result: ElasticResponse<Repo> }).result
+})
+
+const adapterObject: ElasticResponseAdapter = { adapt: <T>(raw: unknown) => raw as ElasticResponse<T> }
+
+export const elasticWithAdapterObject: DataProvider<Repo> = new ElasticSearchDataProvider<Repo>({ url: '/search', responseAdapter: adapterObject })
+
+// @ts-expect-error the adapter function returns an Elasticsearch response
+export const elasticWithWrongAdapter = new ElasticSearchDataProvider<Repo>({ url: '/search', responseAdapter: () => ({ items: [] }) })
 
 export const untypedElasticConfig: ElasticsearchDataProviderConfig = { url: '/search' }
 

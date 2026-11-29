@@ -53,6 +53,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A load drops the cursor when a filter or the sort in the state provider changed since the load before it.
   - With `compositeCursors` set, requests with the same body that start in the same tick are sent once, so a page change inside a Grid costs one request.
   - Type `ElasticCompositePagination` is exported. Replace code that wrote `after` into the aggregation config with `setAggregations()`.
+- `ElasticSearchDataProvider` takes `responseAdapter` as a function too, `(raw) => ElasticResponse`, like `CallbackDataProvider`. The object with `adapt()` keeps working. Type `ElasticResponseAdapterFn` is exported.
 - `ElasticSearchDataProvider` option `rows: (response) => T[]` builds the rows from a response, for example from aggregation buckets. Default: the `_source` of every hit, as before.
 - `ElasticSearchDataProvider.aggregation(response, name)` (static) and `getAggregation(name)` (last response) return one aggregation without the `filter` wrapper a post filter adds. Only the wrapper the provider added to that request is removed, so an aggregation named `value` or `buckets` and a `filter` aggregation of your own come back whole. `getAggregations()` and `getAggregation()` are reactive now, so a computed or a watcher over them updates when a response arrives.
 - `ElasticSearchDataProvider` turns state-provider filters into query clauses:

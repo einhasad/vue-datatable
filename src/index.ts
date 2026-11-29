@@ -33,6 +33,7 @@ export { ElasticSearchDataProvider, DefaultElasticResponseAdapter } from './prov
 export type {
   ElasticsearchDataProviderConfig,
   ElasticResponseAdapter,
+  ElasticResponseAdapterFn,
   ElasticQuery,
   ElasticResponse,
   ElasticHttpClient,
