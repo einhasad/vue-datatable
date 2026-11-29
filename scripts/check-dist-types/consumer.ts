@@ -21,7 +21,8 @@ import {
   type ElasticResponseAdapterFn,
   type ElasticsearchDataProviderConfig,
   type FilterValue,
-  type StateProvider
+  type StateProvider,
+  type UseInfiniteScrollReturn
 } from '@einhasad-vue/datatable-vue'
 import {
   createMockRouter,
@@ -206,6 +207,13 @@ export const providerWithOwnRetry: DataProvider<Repo> = Object.assign(new ArrayD
 
 // @ts-expect-error mode is required
 export const scrollWithoutMode = useInfiniteScroll(provider, { pageSize: 20 })
+
+const sourceThatReadsItsList = new CallbackDataProvider<Repo>({
+  loadFn: () => Promise.resolve({ items: annotatedList.items.value }),
+  offsetPaginationFn: () => {}
+})
+
+export const annotatedList: UseInfiniteScrollReturn<Repo> = useInfiniteScroll(sourceThatReadsItsList, { mode: 'offset', pageSize: 20 })
 
 const elasticProvider = new ElasticSearchDataProvider<Repo>({
   url: '/search',
