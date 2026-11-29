@@ -38,6 +38,7 @@ const runtimeExports = [
   'rowStateInjectionKey',
   'shouldShowCell',
   'shouldShowColumn',
+  'toQueryParams',
   'useFilterField',
   'useGridDataProvider',
   'useGridState',

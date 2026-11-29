@@ -23,6 +23,12 @@
         </button>
       </div>
     </div>
+    <p
+      class="demo-control-group ds-small ds-muted"
+      data-qa="export-link"
+    >
+      Export with the same filters and sort: <code>/api/repositories.csv?{{ exportQuery }}</code>
+    </p>
   </form>
 
   <Grid
@@ -44,11 +50,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   CallbackDataProvider,
   Grid,
   InMemoryStateProvider,
   PagePagination,
+  toQueryParams,
   useFilterField,
   type Column
 } from '@einhasad-vue/datatable-vue'
@@ -73,6 +81,8 @@ const repositoryProvider = new CallbackDataProvider<Repository, RepositoryPage>(
 repositoryProvider.setOffsetPagination({ page: 1, pageSize: 20 })
 
 const { localValue: searchTerm, commit: commitSearch } = useFilterField({ stateProvider, filterName: 'q' })
+
+const exportQuery = computed(() => new URLSearchParams(toQueryParams(stateProvider) as Record<string, string>).toString())
 
 const repositoryColumns: Column<Repository>[] = [
   { key: 'fullName', label: 'Repository', sort: 'name' },

@@ -9,8 +9,9 @@ import type {
   KeysetPaginationState,
   OffsetPaginationState
 } from '../types'
-import type { FilterValue, StateProvider } from '../state/StateProvider'
+import type { StateProvider } from '../state/StateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
+import { activeFilters } from '../state/toQueryParams'
 
 export type CallbackLoadFn<T, R = LoadResult<T>> = (
   options: LoadOptions,
@@ -25,8 +26,6 @@ export type CallbackDedupe = 'tick' | 'in-flight'
 export type CallbackSortFn = (sort: SortState) => void
 export type CallbackKeysetPaginationFn = (state: KeysetPaginationState) => void
 export type CallbackOffsetPaginationFn = (state: OffsetPaginationState) => void
-
-const PAGE_STATE_KEY = 'page'
 
 export interface CallbackDataProviderConfig<T = unknown, R = LoadResult<T>> extends DataProviderConfig {
   /**
@@ -225,7 +224,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
     const options: LoadOptions = sort?.order
       ? { sortField: sort.field, sortOrder: sort.order }
       : { sortOrder: null }
-    const searchParams = this.activeFilters()
+    const searchParams = activeFilters(this.stateProvider)
     if (Object.keys(searchParams).length > 0) {
       options.searchParams = searchParams
     }
@@ -233,13 +232,6 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
       options.params = { ...this.params }
     }
     return options
-  }
-
-  private activeFilters(): Record<string, FilterValue> {
-    return Object.fromEntries(
-      Object.entries(this.stateProvider.getAllFilters())
-        .filter(([key, value]) => key !== PAGE_STATE_KEY && value.length > 0)
-    )
   }
 
   private applyReturnedPagination(pagination: Partial<PaginationInfo> | undefined, itemCount: number): void {

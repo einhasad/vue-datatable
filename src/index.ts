@@ -51,6 +51,8 @@ export type {
   LocalStorageStateProviderConfig,
   HashStateProviderConfig
 } from './state'
+export { toQueryParams } from './state'
+export type { ToQueryParamsOptions, QuerySortFormat, QuerySort } from './state'
 
 // Row State (per-row flags: expansion, selection, etc.)
 export { InMemoryRowStateProvider, rowStateInjectionKey } from './rowState'

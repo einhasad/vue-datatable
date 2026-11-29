@@ -220,6 +220,33 @@ await provider.refresh()
 - Loads are identical when sort, filters, params and both pagination states are equal. A load that another load has superseded is never shared. With `'in-flight'` a `refresh()` right after you changed data on the server can get the response of a request that was sent before the change; use `'tick'` when that matters.
 - A shared load returns the same promise, so one failure rejects every caller.
 
+#### toQueryParams
+
+`toQueryParams(stateProvider, options?)` returns the filters and the sort of a state provider as flat request params, for a `loadFn`, an export download or a link that must send what the grid shows:
+
+```ts
+import { InMemoryStateProvider, toQueryParams } from '@einhasad-vue/datatable-vue'
+
+const stateProvider = new InMemoryStateProvider()
+stateProvider.setFilter('status', ['open', 'held'])
+stateProvider.setFilter('q', 'lamp')
+stateProvider.setSort('name', 'desc')
+
+toQueryParams(stateProvider)
+// { status: ['open', 'held'], q: 'lamp', sort: '-name' }
+toQueryParams(stateProvider, { exclude: ['q', 'sort'] })
+// { status: ['open', 'held'] }
+toQueryParams(stateProvider, { sortFormat: 'field-order' })
+// { status: ['open', 'held'], q: 'lamp', sort: 'name', order: 'desc' }
+toQueryParams(stateProvider, { sortFormat: (sort) => ({ orderBy: `${sort.field}:${sort.order}` }) })
+// { status: ['open', 'held'], q: 'lamp', orderBy: 'name:desc' }
+```
+
+- Empty filters and the reserved `page` key are never included; take the page from the pagination state (`offset.page` in `loadFn`).
+- `exclude` lists filter names to leave out; `'sort'` also leaves out the sort.
+- `sortFormat`: `'signed'` (default) writes `sort=-name` for descending and `sort=name` for ascending, `'field-order'` writes `sort=name` and `order=desc`, a function receives `{ field, order }` and returns the params to merge. The sort params win over a filter of the same name.
+- A multi-value filter stays a `string[]`; the returned arrays are copies.
+
 ### ElasticSearchDataProvider
 
 ```ts
@@ -892,8 +919,8 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Composables | `useFilterField`, `useRowState`, `useRowSelection` |
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
-| Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

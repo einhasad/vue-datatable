@@ -707,7 +707,9 @@ await dataProvider.refresh()</code></pre>
           search, sort and pagination. The grid sends the sort (column headers), the filters (search box) and the
           page. <code>responseAdapter</code> maps the server's <code>{ items, total }</code> envelope to rows and
           <code>totalItems</code> for the pager, and <code>dedupe: 'tick'</code> sends one request when two identical
-          loads start in the same tick. Replace the mock with a <code>fetch()</code> to your API.
+          loads start in the same tick. The line under the search box is <code>toQueryParams(stateProvider)</code>:
+          the filters and the sort as flat request params, here for an export link. Replace the mock with a
+          <code>fetch()</code> to your API.
         </p>
         <ExampleFrame
           file="HttpProviderExample.vue"

@@ -4,6 +4,7 @@ import {
   CallbackDataProvider,
   InMemoryStateProvider,
   PagePagination,
+  toQueryParams,
   useFilterField,
   useGridDataProvider,
   useGridState,
@@ -113,3 +114,11 @@ export const plainProvider: DataProvider<Repo> = new CallbackDataProvider<Repo>(
 
 // @ts-expect-error without a responseAdapter loadFn must resolve to a LoadResult
 export const envelopeWithoutAdapter = new CallbackDataProvider<Repo>({ loadFn: (): Promise<RepoEnvelope> => Promise.resolve({ data: [], total: 0 }) })
+
+export const queryParams: Record<string, FilterValue> = toQueryParams(state, {
+  exclude: ['q'],
+  sortFormat: (sort) => ({ orderBy: `${sort.field}:${sort.order}` })
+})
+
+// @ts-expect-error unknown sort format
+export const unknownSortFormat = toQueryParams(state, { sortFormat: 'colon' })
