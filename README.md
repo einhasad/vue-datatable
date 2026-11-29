@@ -30,6 +30,7 @@ import '@einhasad-vue/datatable-vue/grid-default-styles.css'
 - [Quick start](#quick-start)
 - [Data providers](#data-providers)
 - [Cursor (keyset) pagination](#cursor-keyset-pagination)
+- [Infinite scroll](#infinite-scroll)
 - [State providers](#state-providers)
 - [Grid API](#grid-api)
 - [Columns](#columns)
@@ -273,7 +274,7 @@ The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `po
 
 ### Custom providers
 
-Implement every method of `DataProvider<T>`: `load`, `refresh` (it may honour the optional `{ silent: true }` argument), `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). `ArrayDataProvider` has none because its loads cannot fail. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
+Implement every method of `DataProvider<T>`: `load`, `refresh` (it may honour the optional `{ silent: true }` argument), `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `loadMore(): Promise<void>` is optional: when a provider has it, `loadMore` of the `#pagination` slot calls it to append the next page (reject when the page fails) instead of calling `refresh()` or going to the next page number. `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). `ArrayDataProvider` has none because its loads cannot fail. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
 
 ## Cursor (keyset) pagination
 
@@ -334,13 +335,125 @@ The slot is rendered when the provider has keyset pagination (`getKeysetPaginati
 |-----------|---------|
 | `keyset` | The provider's `KeysetPaginationState` (`cursor`, `pageSize`, `hasNextPage`), or `null` for a provider without keyset pagination. Read again after every load. |
 | `hasMore` | `keyset.hasNextPage`; for an offset-only provider, whether a page follows the current one. |
-| `loadMore()` | Loads the next page through the Grid: with keyset pagination it reloads with the stored cursor (your `loadFn` appends, as above), with offset pagination it goes to the next page. Does nothing while a load runs or when `hasMore` is false. Its promise never rejects; a failed page emits `@error` and can be tried again. |
+| `loadMore()` | Loads the next page through the Grid: with keyset pagination it reloads with the stored cursor (your `loadFn` appends, as above), with offset pagination it goes to the next page. A provider with its own `loadMore()`, like the one `useInfiniteScroll` returns, is asked to append the page instead. Does nothing while a load runs or when `hasMore` is false. Its promise never rejects; a failed page emits `@error` and can be tried again. |
 | `loading` | The provider is loading. |
 | `pagination`, `setPage` | As for numbered pages. For a keyset-only provider `pagination` is `{ currentPage: 1, totalPages: 0, totalItems: 0, pageSize }`, so a `PagePagination` bound to it renders nothing. |
 
 `loader-mode="overlay"` keeps the loaded rows on screen while the next page loads.
 
-For infinite scroll, render `<ScrollPagination :pagination="{ hasMore: () => hasMore }" :loading="loading" @load-more="loadMore" />` in the same slot. It watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size). Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`.
+When your `loadFn` returns one page per load instead of the whole list, let [`useInfiniteScroll`](#infinite-scroll) accumulate the pages.
+
+## Infinite scroll
+
+`useInfiniteScroll(provider, options)` accumulates the pages of a provider that serves one page per load. It returns a `dataProvider` for the Grid that holds every row loaded so far, and what a `ScrollPagination` or a "load more" button needs:
+
+```vue
+<template>
+  <div class="scroll-box">
+    <Grid :data-provider="dataProvider" :columns="columns" />
+    <ScrollPagination :pagination="pagination" :loading="loading || loadingMore" @load-more="loadMore" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { CallbackDataProvider, Grid, ScrollPagination, useInfiniteScroll, type Column } from '@einhasad-vue/datatable-vue'
+import '@einhasad-vue/datatable-vue/style.css'
+
+interface Product { id: number; name: string }
+
+const pageSize = 50
+
+const provider = new CallbackDataProvider<Product>({
+  loadFn: async (_options, _keyset, offset) => {
+    const res = await fetch(`/api/products?page=${offset?.page ?? 1}&limit=${pageSize}`)
+    const body = (await res.json()) as { data: Product[]; total: number }
+    return { items: body.data, pagination: { totalItems: body.total } }
+  },
+  offsetPaginationFn: () => {}
+})
+
+const { dataProvider, pagination, loading, loadingMore, loadMore } = useInfiniteScroll(provider, { mode: 'offset', pageSize })
+
+const columns: Column<Product>[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'name', label: 'Name' }
+]
+</script>
+
+<style scoped>
+.scroll-box { max-height: 480px; overflow-y: auto; }
+</style>
+```
+
+| Option | Meaning |
+|--------|---------|
+| `mode` | `'offset'`: the composable asks for page 1, 2, 3 through `setOffsetPagination()` of the source provider. `'keyset'`: it passes the cursor of the next page through `setKeysetPagination()`. |
+| `pageSize` | Rows per request. |
+| `bufferSize` | Most rows kept in `items`, and so in the DOM. When more are loaded, the oldest leave from the top and `loadEarlier()` brings them back, without a request. Raised to `pageSize` when smaller. Default: no limit. |
+
+| Returns | Meaning |
+|---------|---------|
+| `dataProvider` | Pass it to `<Grid :data-provider>` instead of the source provider. |
+| `items` | The accumulated rows (a computed), at most `bufferSize`. |
+| `hasMore`, `hasEarlier` | Rows follow below / were dropped above (computeds). |
+| `loadMore()` | Appends the next page. Does nothing while a load runs, when `hasMore` is false, and after a failed page until `retry()`. |
+| `loadEarlier()` | Shows the previous `pageSize` rows that `bufferSize` dropped. |
+| `reload()` | Starts over with the first page. |
+| `loading`, `loadingMore` | The first page is loading / a next page is loading (computeds). |
+| `error`, `retry()` | The failure of the last load (`null` after one that succeeded) and a function that repeats that load. |
+| `skipped` | How many loaded rows above `items` the buffer has dropped (a computed). |
+| `pagination` | `{ hasMore(), hasEarlier() }` for `<ScrollPagination :pagination>`. |
+
+`loadMore()`, `loadEarlier()`, `reload()` and `retry()` never reject.
+
+- **The Grid drives the first page.** It loads on mount and starts over when the sort or a filter changes; `dataProvider.refresh()` and `reload()` start over too. `dataProvider.refresh({ silent: true })` re-reads the first page in the background and replaces the list with it; it does nothing while a page is loading.
+- **Rows stay while more load.** During `loadMore()` the Grid is not loading (`dataProvider.isLoading()` is `false`), so no loading row replaces the list; show `loadingMore` yourself or pass it to `ScrollPagination`.
+- **`mode: 'offset'`** needs offset pagination on the source provider (`offsetPaginationFn` for `CallbackDataProvider`). The list ends at the last page when the provider knows the total (`pagination.totalItems` or `totalPages` from `loadFn`; `ArrayDataProvider` and `ElasticSearchDataProvider` know it), otherwise when a page has fewer than `pageSize` rows.
+- **`mode: 'keyset'`** needs keyset pagination (`keysetPaginationFn`). `loadFn` returns one page, the rows after `keyset.cursor` or the first page for `null`, and the next position as `keyset: { cursor, hasNextPage }`. A provider that stores the cursor with `setKeysetPagination()` during the load works too.
+- **Failures.** A failed page keeps the rows and sets `error`. `loadMore()` then waits for `retry()`, so a sentinel that is still in view does not repeat a failing request. The Grid's `#error` slot shows the same error; its `retry` starts over from the first page, `retry()` of the composable repeats only the failed page.
+- **`bufferSize` and the scroll position.** When rows leave from the top, the browser may move the rows in view. Compare `skipped` before and after `loadMore()` / `loadEarlier()` and correct `scrollTop` by that many row heights; the Infinite Scroll example on the demo site does this.
+- **Hands off the source provider.** The composable sets its page or cursor before every load; do not call `load()`, `setOffsetPagination()` or `setKeysetPagination()` on it yourself. Sort, filters and the state provider are shared: `dataProvider.getStateProvider()` is the source provider's.
+- The returned `dataProvider` reports keyset pagination (`{ cursor: null, pageSize, hasNextPage }`) and no numbered pages, so the Grid's `#pagination` slot renders and its `hasMore` and `loadMore` work; `setOffsetPagination()` and `setKeysetPagination()` on it throw. `dataProvider.setRows(rows)` replaces the rows of `items` and keeps the rows the buffer holds outside them.
+- It uses no lifecycle hooks and no browser API, so it can be created outside `setup()` and during SSR.
+
+A "load more" button in the Grid's slot, with a cursor API:
+
+```vue
+<template>
+  <Grid :data-provider="dataProvider" :columns="columns">
+    <template #pagination="{ hasMore, loadMore }">
+      <button v-if="hasMore" type="button" :disabled="loadingMore" @click="loadMore">Load more</button>
+    </template>
+  </Grid>
+</template>
+
+<script setup lang="ts">
+import { CallbackDataProvider, Grid, useInfiniteScroll, type Column } from '@einhasad-vue/datatable-vue'
+
+interface Product { id: number; name: string }
+
+const pageSize = 20
+
+const provider = new CallbackDataProvider<Product>({
+  loadFn: async (_options, keyset) => {
+    const after = (keyset?.cursor?.[0] as string | undefined) ?? ''
+    const res = await fetch(`/api/products?after=${after}&limit=${pageSize}`)
+    const body = (await res.json()) as { data: Product[]; next: string | null }
+    return { items: body.data, keyset: { cursor: body.next === null ? null : [body.next], hasNextPage: body.next !== null } }
+  },
+  keysetPaginationFn: () => {}
+})
+
+const { dataProvider, loadingMore } = useInfiniteScroll(provider, { mode: 'keyset', pageSize })
+
+const columns: Column<Product>[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'name', label: 'Name' }
+]
+</script>
+```
+
+`ScrollPagination` watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size) and asks for the next page when it comes into view. Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`. While `loading` is true it does not emit, and it checks the sentinel again when `loading` turns false, so pass it every load that should hold it back (`loading || loadingMore`).
 
 ## State providers
 
@@ -946,11 +1059,11 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Data providers | `ArrayDataProvider`, `CallbackDataProvider`, `ElasticSearchDataProvider`, `DefaultElasticResponseAdapter` |
 | State providers | `InMemoryStateProvider`, `QueryParamsStateProvider`, `LocalStorageStateProvider`, `HashStateProvider` |
 | Row state | `InMemoryRowStateProvider`, `rowStateInjectionKey` |
-| Composables | `useFilterField`, `useRowState`, `useRowSelection` |
+| Composables | `useFilterField`, `useRowState`, `useRowSelection`, `useInfiniteScroll` |
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

@@ -867,8 +867,10 @@ await dataProvider.refresh()</code></pre>
         <p>
           Cursor-based pagination with a "Load More" button. Ideal for infinite-scroll interfaces and
           mobile-friendly experiences where numbered pages feel unnatural. 35 products, 8 per load.
-          The button lives in the Grid's <code>#pagination</code> slot, which hands it <code>hasMore</code>,
-          <code>loadMore</code> and <code>loading</code>.
+          <code>loadFn</code> returns one page and the next cursor,
+          <code>useInfiniteScroll(provider, { mode: 'keyset', pageSize: 8 })</code> accumulates the pages, and the
+          button lives in the Grid's <code>#pagination</code> slot, which hands it <code>hasMore</code> and
+          <code>loadMore</code>. The rows stay on screen while the next page loads.
         </p>
         <ExampleFrame
           file="CursorPaginationExample.vue"
@@ -884,8 +886,10 @@ await dataProvider.refresh()</code></pre>
       >
         <h2>Infinite Scroll Pagination (10,000 rows)</h2>
         <p>
-          <code>CallbackDataProvider</code> serves a sliding window over 10,000 rows. Search and sort (the select
-          or the column headers) run on the whole dataset and persist in the URL via
+          <code>useInfiniteScroll(provider, { mode: 'offset', pageSize: 50, bufferSize: 100 })</code> accumulates
+          the pages a <code>CallbackDataProvider</code> serves from 10,000 rows and keeps at most 100 of them in
+          the DOM; scrolling back up brings the earlier rows back. Search and sort (the select or the column
+          headers) run on the whole dataset, start the list over and persist in the URL via
           <code>QueryParamsStateProvider</code>. Scroll down to load more — no button needed.
         </p>
         <ExampleFrame

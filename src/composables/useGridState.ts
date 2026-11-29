@@ -205,8 +205,20 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     await refresh()
   }
 
+  async function appendThroughProvider(append: () => Promise<void>): Promise<void> {
+    try {
+      await append()
+      emit('loaded')
+    } catch (reason) {
+      emit('error', reason as Error)
+    } finally {
+      keysetVersion.value++
+    }
+  }
+
   function loadMore(): Promise<void> {
     if (dataProvider.isLoading() || !hasMore.value) return Promise.resolve()
+    if (dataProvider.loadMore) return appendThroughProvider(() => dataProvider.loadMore!())
     const offset = keysetState.value ? null : safeGetOffsetPagination(dataProvider)
     const nextPage = offset ? handleSetPage(offset.page + 1) : refresh()
     return nextPage.then(() => {}, () => {})

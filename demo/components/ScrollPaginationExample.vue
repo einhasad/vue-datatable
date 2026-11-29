@@ -41,22 +41,22 @@
   >
     <ScrollPagination
       position="top"
-      :pagination="scrollInfo"
-      :loading="loading"
-      @load-earlier="loadEarlier"
+      :pagination="pagination"
+      :loading="busy"
+      @load-earlier="keepRowsInPlace(loadEarlier)"
     >
       <template #loading-text>
         Loading earlier products...
       </template>
     </ScrollPagination>
     <Grid
-      :data-provider="productProvider"
+      :data-provider="dataProvider"
       :columns="productColumns"
     />
     <ScrollPagination
-      :pagination="scrollInfo"
-      :loading="loading"
-      @load-more="loadMore"
+      :pagination="pagination"
+      :loading="busy"
+      @load-more="keepRowsInPlace(loadMore)"
     >
       <template #loading-text>
         Loading more products...
@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CallbackDataProvider,
@@ -77,8 +77,8 @@ import {
   QueryParamsStateProvider,
   ScrollPagination,
   useFilterField,
-  type Column,
-  type ScrollPaginationInfo
+  useInfiniteScroll,
+  type Column
 } from '@einhasad-vue/datatable-vue'
 import { createProductCatalog, type Product } from '../data/products'
 
@@ -89,67 +89,45 @@ const SEARCH_DEBOUNCE_MS = 300
 const catalog = createProductCatalog(10_000)
 const stateProvider = new QueryParamsStateProvider({ router: useRouter(), prefix: 'scroll' })
 
-const containerRef = ref<HTMLElement | null>(null)
-const windowStart = ref(0)
-const windowEnd = ref(PAGE_SIZE)
-const matchingCount = ref(catalog.size)
-let lastQueryKey = ''
-
 const productProvider = new CallbackDataProvider<Product>({
   stateProvider,
-  loadFn: ({ sortField, sortOrder, searchParams }) => {
-    const search = String(searchParams?.q ?? '')
-    const queryKey = JSON.stringify([search, sortField, sortOrder])
-    if (queryKey !== lastQueryKey) {
-      lastQueryKey = queryKey
-      windowStart.value = 0
-      windowEnd.value = PAGE_SIZE
-      if (containerRef.value) containerRef.value.scrollTop = 0
-    }
-    const matching = catalog.query({ search, sortField, sortOrder })
-    matchingCount.value = matching.length
-    return Promise.resolve({ items: matching.slice(windowStart.value, windowEnd.value) })
-  }
+  loadFn: ({ sortField, sortOrder, searchParams }, _keyset, offset) => {
+    const matching = catalog.query({ search: String(searchParams?.q ?? ''), sortField, sortOrder })
+    const page = offset?.page ?? 1
+    return Promise.resolve({
+      items: matching.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      pagination: { totalItems: matching.length }
+    })
+  },
+  offsetPaginationFn: () => {}
 })
 
-const loading = computed(() => productProvider.isLoading())
+const { dataProvider, pagination, loading, loadingMore, loadMore, loadEarlier, skipped } = useInfiniteScroll(
+  productProvider,
+  { mode: 'offset', pageSize: PAGE_SIZE, bufferSize: BUFFER_SIZE }
+)
 
-const scrollInfo = computed<ScrollPaginationInfo>(() => ({
-  hasMore: () => windowEnd.value < matchingCount.value,
-  hasEarlier: () => windowStart.value > 0
-}))
+const busy = computed(() => loading.value || loadingMore.value)
+const matchingCount = computed(() => productProvider.getOffsetPagination()?.totalItems ?? catalog.size)
 
-async function loadMore(): Promise<void> {
-  if (loading.value || windowEnd.value >= matchingCount.value) return
+const containerRef = ref<HTMLElement | null>(null)
+
+watch(loading, (startsOver) => {
+  if (startsOver && containerRef.value) containerRef.value.scrollTop = 0
+})
+
+async function keepRowsInPlace(move: () => Promise<void>): Promise<void> {
   const container = containerRef.value
   const scrollTopBefore = container?.scrollTop ?? 0
   const rowHeight = container?.querySelector('.grid-row')?.getBoundingClientRect().height ?? 0
+  const skippedBefore = skipped.value
 
-  windowEnd.value = Math.min(windowEnd.value + PAGE_SIZE, matchingCount.value)
-  const shift = Math.max(0, windowEnd.value - windowStart.value - BUFFER_SIZE)
-  windowStart.value += shift
-  await productProvider.refresh()
+  await move()
   await nextTick()
 
-  if (container && rowHeight > 0 && shift > 0) {
-    container.scrollTop = scrollTopBefore - shift * rowHeight
-  }
-}
-
-async function loadEarlier(): Promise<void> {
-  if (loading.value || windowStart.value <= 0) return
-  const container = containerRef.value
-  const scrollTopBefore = container?.scrollTop ?? 0
-  const rowHeight = container?.querySelector('.grid-row')?.getBoundingClientRect().height ?? 0
-
-  const shift = Math.min(PAGE_SIZE, windowStart.value)
-  windowStart.value -= shift
-  windowEnd.value = Math.min(windowStart.value + BUFFER_SIZE, matchingCount.value)
-  await productProvider.refresh()
-  await nextTick()
-
-  if (container && rowHeight > 0) {
-    container.scrollTop = scrollTopBefore + shift * rowHeight
+  const rowsMoved = skipped.value - skippedBefore
+  if (container && rowsMoved !== 0) {
+    container.scrollTop = scrollTopBefore - rowsMoved * rowHeight
   }
 }
 

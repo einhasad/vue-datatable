@@ -142,6 +142,12 @@ export interface DataProvider<T = unknown> {
   getSort(): SortState|null
   getStateProvider(key?: string): StateProvider
   getError?(): Error | null
+  /**
+   * Optional: appends the next page to the current items. When a provider has it, `loadMore` of the
+   * Grid's `#pagination` slot calls it instead of `refresh()` or the next page number.
+   * Rejects when the page fails.
+   */
+  loadMore?(): Promise<void>
 
   // --- Keyset (cursor) pagination ---
   /** Set keyset pagination cursor + pageSize. Throws if provider doesn't support it. */

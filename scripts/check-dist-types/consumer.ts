@@ -8,6 +8,7 @@ import {
   useFilterField,
   useGridDataProvider,
   useGridState,
+  useInfiniteScroll,
   type Column,
   type DataProvider,
   type FilterValue,
@@ -132,3 +133,14 @@ class ProviderWithPlainRefresh extends ArrayDataProvider<Repo> {
 }
 
 export const plainRefreshProvider: DataProvider<Repo> = new ProviderWithPlainRefresh({ items: [] })
+
+const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 20, bufferSize: 100 })
+
+export const scrollProvider: DataProvider<Repo> = scroll.dataProvider
+
+export const scrollRows: Repo[] = scroll.items.value
+
+export const scrollMore: Promise<void> = scroll.loadMore()
+
+// @ts-expect-error mode is required
+export const scrollWithoutMode = useInfiniteScroll(provider, { pageSize: 20 })

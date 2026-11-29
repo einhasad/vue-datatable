@@ -1,18 +1,17 @@
 <template>
   <Grid
-    :data-provider="provider"
+    :data-provider="dataProvider"
     :columns="columns"
-    loader-mode="overlay"
   >
-    <template #pagination="{ hasMore, loadMore, loading }">
+    <template #pagination="{ hasMore, loadMore }">
       <button
         v-if="hasMore"
         type="button"
         class="grid-load-more demo-load-more-btn"
-        :disabled="loading"
+        :disabled="loadingMore"
         @click="loadMore"
       >
-        {{ loading ? 'Loading...' : 'Load More' }}
+        {{ loadingMore ? 'Loading...' : 'Load More' }}
       </button>
       <p
         v-else
@@ -29,6 +28,7 @@
 import {
   Grid,
   CallbackDataProvider,
+  useInfiniteScroll,
   type Column,
 } from '@einhasad-vue/datatable-vue'
 
@@ -52,24 +52,23 @@ function fetchProductsAfter(lastId: number | null, limit: number): Promise<Produ
   return Promise.resolve(products.filter(p => lastId === null || p.id > lastId).slice(0, limit + 1))
 }
 
-let loaded: Product[] = []
-
 const provider = new CallbackDataProvider<Product>({
   loadFn: async (_options, keyset) => {
     const lastId = (keyset?.cursor?.[0] as number | undefined) ?? null
     const fetched = await fetchProductsAfter(lastId, pageSize)
     const page = fetched.slice(0, pageSize)
-    loaded = lastId === null ? page : [...loaded, ...page]
-    provider.setKeysetPagination({
-      cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
-      pageSize,
-      hasNextPage: fetched.length > pageSize,
-    })
-    return { items: loaded }
+    return {
+      items: page,
+      keyset: {
+        cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
+        hasNextPage: fetched.length > pageSize,
+      },
+    }
   },
   keysetPaginationFn: () => {},
 })
-provider.setKeysetPagination({ cursor: null, pageSize, hasNextPage: false })
+
+const { dataProvider, loadingMore } = useInfiniteScroll(provider, { mode: 'keyset', pageSize })
 
 const columns: Column<Product>[] = [
   { key: 'id', label: 'ID' },

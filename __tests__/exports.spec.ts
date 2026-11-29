@@ -42,6 +42,7 @@ const runtimeExports = [
   'useFilterField',
   'useGridDataProvider',
   'useGridState',
+  'useInfiniteScroll',
   'useRowState'
 ]
 
