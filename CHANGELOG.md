@@ -23,6 +23,9 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - A filter with one value is always a string and an empty array clears the filter, in every built-in provider. URLs and stored state written by earlier versions load unchanged.
 
 ### Fixed
+- `ElasticSearchDataProvider` ignores the response of a superseded request: only the latest `load()` updates rows, total, aggregations and the loading flag, like `CallbackDataProvider`. Before, an older response that arrived last replaced the newer rows. Remove your own "latest request wins" guard around `httpClient`.
+- `ElasticSearchDataProvider` keeps its total in reactive state, so `getOffsetPagination()` and `getTotalHits()` update when a response arrives and a pager in `#pagination` shows after the first load. Before, the pager stayed hidden until the pagination state was set again. Remove a `setOffsetPagination()` call you made after `load()` only for that.
+- `ElasticSearchDataProvider` writes `defaultSort` into the state provider only when it holds no sort. Before, it replaced the sort restored from the URL or `localStorage` on construction. Remove code that read the sort before creating the provider and set it again afterwards.
 - A sort or filter change resets the keyset cursor to `null` before the reload, not only the offset page. Before, a "load more" list kept its cursor and appended the next page of the newly sorted or filtered result.
 - The page stored in the state provider is restored before the first load. Before, the Grid always opened page 1 while the URL or `localStorage` still said `page=3`.
 - A change of `page` in the state provider (browser back and forward, or `stateProvider.setValue('page', ...)`) loads that page; before it was ignored. A page change the Grid makes itself still loads once.

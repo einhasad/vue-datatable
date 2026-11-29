@@ -85,8 +85,10 @@ export interface ElasticsearchDataProviderConfig {
 }
 
 /**
- * Project-agnostic Elasticsearch DataProvider — data fetching only, no pagination.
- * Use ElasticPagePagination decorator to add server-side from/size pagination.
+ * Project-agnostic Elasticsearch DataProvider.
+ *
+ * Only the most recent load() updates items, total, aggregations and the loading flag;
+ * responses of superseded requests are returned to their caller but otherwise ignored.
  */
 export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   public readonly pageSize: number
@@ -105,7 +107,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private currentPostFilter: unknown = null
   private aggregationsConfig: Record<string, unknown> | undefined
   private from = 0
-  private totalHits = 0
+  private readonly totalHits = ref(0)
+  private latestRequestId = 0
   private lastAggregations: Record<string, unknown> | undefined
   private keysetPaginationState: KeysetPaginationState | null = null
   // Reactive so consumers (e.g. useGridState) observe pagination updates.
@@ -144,7 +147,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     // Auto-initialize offset pagination so the grid can render pagination controls
     this.offsetPaginationState.value = { page: 1, pageSize: this.pageSize }
 
-    if (config.defaultSort && config.defaultSort.length > 0) {
+    if (config.defaultSort && config.defaultSort.length > 0 && !this.stateProvider.getSort()) {
       const firstSort = config.defaultSort[0] as Record<string, unknown>
       const field = Object.keys(firstSort)[0]
       const order = firstSort[field] as 'asc' | 'desc'
@@ -240,6 +243,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   }
 
   async load(options: LoadOptions = { sortOrder: null }): Promise<LoadResult<T>> {
+    const requestId = ++this.latestRequestId
     this.loading.value = true
 
     try {
@@ -257,16 +261,19 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       const response = this.responseAdapter.adapt<T>(rawResponse)
 
       const items = response.hits.hits.map(hit => hit._source)
-      this.totalHits = response.hits.total.value
-      this.items.value = items
-
-      if (response.aggregations) {
-        this.lastAggregations = response.aggregations
+      if (requestId === this.latestRequestId) {
+        this.totalHits.value = response.hits.total.value
+        this.items.value = items
+        if (response.aggregations) {
+          this.lastAggregations = response.aggregations
+        }
       }
 
-      return { items: this.items.value }
+      return { items }
     } finally {
-      this.loading.value = false
+      if (requestId === this.latestRequestId) {
+        this.loading.value = false
+      }
     }
   }
 
@@ -306,14 +313,14 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   }
 
   /**
-   * Set ES `from` offset (0-based). Used by ElasticPagePagination decorator.
+   * Set ES `from` offset (0-based).
    */
   setFrom(from: number): void {
     this.from = Math.max(0, from)
   }
 
   getTotalHits(): number {
-    return this.totalHits
+    return this.totalHits.value
   }
 
   setElasticQuery(query: unknown): void {
@@ -383,8 +390,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     if (!offset) return null
     return {
       ...offset,
-      totalItems: this.totalHits,
-      totalPages: Math.ceil(this.totalHits / offset.pageSize)
+      totalItems: this.totalHits.value,
+      totalPages: Math.ceil(this.totalHits.value / offset.pageSize)
     }
   }
 
