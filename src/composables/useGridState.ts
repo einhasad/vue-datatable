@@ -46,6 +46,8 @@ interface StateSnapshot {
   page: number | null
 }
 
+type GridLoadStage = 'none' | 'requested' | 'openingLastPage'
+
 function toPaginationInfo(offset: OffsetPaginationState): PaginationInfo {
   return {
     currentPage: offset.page,
@@ -75,7 +77,21 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   const { dataProvider, stateProvider, emit } = options
 
   const items = computed(() => dataProvider.getCurrentItems())
-  const loading = computed(() => dataProvider.isLoading())
+
+  const gridLoadStage = ref<GridLoadStage>('none')
+  const loading = computed(() => dataProvider.isLoading() || gridLoadContinues())
+
+  function gridLoadContinues(): boolean {
+    if (gridLoadStage.value === 'openingLastPage') return true
+    return gridLoadStage.value === 'requested' && overshotLastPage() !== null
+  }
+
+  function overshotLastPage(): number | null {
+    const offset = safeGetOffsetPagination(dataProvider)
+    if (!offset) return null
+    const { totalPages } = toPaginationInfo(offset)
+    return totalPages > 0 && offset.page > totalPages ? totalPages : null
+  }
 
   const loadedOnce = ref(!options.autoLoad && !dataProvider.isLoading())
   const gridLoadError = ref<Error | null>(null)
@@ -142,8 +158,9 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
 
   async function refresh(): Promise<LoadResult<T>> {
     const gridLoad = ++latestGridLoad
+    gridLoadStage.value = 'requested'
     try {
-      const result = await dataProvider.refresh()
+      const result = await loadExistingPage(gridLoad)
       if (gridLoad === latestGridLoad) gridLoadError.value = null
       sortVersion.value++
       emit('loaded')
@@ -155,6 +172,19 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     } finally {
       keysetVersion.value++
       if (!dataProvider.isLoading()) loadedOnce.value = true
+    }
+  }
+
+  async function loadExistingPage(gridLoad: number): Promise<LoadResult<T>> {
+    try {
+      const result = await dataProvider.refresh()
+      const lastPage = gridLoad === latestGridLoad ? overshotLastPage() : null
+      if (lastPage === null) return result
+      gridLoadStage.value = 'openingLastPage'
+      openPage(lastPage)
+      return await dataProvider.refresh()
+    } finally {
+      if (gridLoad === latestGridLoad) gridLoadStage.value = 'none'
     }
   }
 
@@ -201,13 +231,17 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     sortVersion.value++
   }
 
-  async function handleSetPage(page: number): Promise<void> {
+  function openPage(page: number): void {
     const current = safeGetOffsetPagination(dataProvider)
     if (current) {
       dataProvider.setOffsetPagination({ ...current, page })
     }
     stateProvider.value?.setValue(PAGE_STATE_KEY, String(page))
     appliedStatePage = statePage()
+  }
+
+  async function handleSetPage(page: number): Promise<void> {
+    openPage(page)
     await refresh()
   }
 

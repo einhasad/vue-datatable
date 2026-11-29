@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type VNode } from 'vue'
 import { Grid, CallbackDataProvider } from '../src/index'
-import type { Column, DataProvider, LoadResult } from '../src/index'
+import type { Column, LoadResult } from '../src/index'
+import { withoutGetError } from './helpers'
 
 interface TestItem {
   id: number
@@ -180,23 +181,6 @@ describe('Grid #error slot', () => {
 })
 
 describe('Grid #error slot: a provider without getError()', () => {
-  function withoutGetError(source: CallbackDataProvider<TestItem>): DataProvider<TestItem> {
-    return {
-      load: options => source.load(options),
-      refresh: options => source.refresh(options),
-      isLoading: () => source.isLoading(),
-      getCurrentItems: () => source.getCurrentItems(),
-      setSort: sort => source.setSort(sort),
-      getSort: () => source.getSort(),
-      getStateProvider: key => source.getStateProvider(key),
-      setKeysetPagination: state => source.setKeysetPagination(state),
-      getKeysetPagination: () => source.getKeysetPagination(),
-      setOffsetPagination: state => source.setOffsetPagination(state),
-      getOffsetPagination: () => source.getOffsetPagination(),
-      setRows: rows => source.setRows(rows),
-    }
-  }
-
   function mountOn(outcomes: Parameters<typeof scriptedProvider>[0]) {
     const dataProvider = withoutGetError(scriptedProvider(outcomes))
     return { dataProvider, wrapper: mount(Grid<TestItem>, { props: { dataProvider, columns }, slots: errorSlot }) }

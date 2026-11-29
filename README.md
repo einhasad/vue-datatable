@@ -673,6 +673,7 @@ The page lives in the state provider under the reserved key `page`:
 - On mount the Grid reads it and opens that page with its first load, so `?users-page=3` or a page saved in `localStorage` survives a reload. The provider needs offset pagination by then: call `setOffsetPagination({ page: 1, pageSize })` before the Grid mounts. A value that is not a positive whole number is ignored.
 - A later change of `page` in the state provider (browser back and forward with a URL state provider, or your own `stateProvider.setValue('page', '4')`) loads that page once; removing it goes to page 1.
 - When filters or sort change together with `page` (one URL navigation), the page of the state wins instead of the reset to page 1.
+- A page past the last one is corrected. When a load the Grid started (mount, page, state change, `retry`) answers with totals that leave the current page behind the last page, for example `?users-page=9` of a list that has shrunk to 5 pages, the Grid loads the last page instead and writes it to the state provider. That is one more request, at most once per load. `loaded` is emitted once, and the Grid stays busy in between: no empty state, and no `data-loaded` on a first load. The provider has to report totals (`totalItems` or `totalPages`); when the result has no rows at all the page stays as it is. `ArrayDataProvider` puts such a page on the last page itself, without a second load. A load you start yourself (`provider.refresh()`, or the first load with `autoLoad: false`) is not corrected.
 
 ### Loading states
 
@@ -680,7 +681,7 @@ The Grid tracks whether its first load has finished ("loaded once"):
 
 - Until then the empty state (`emptyText` / `#empty`) is not rendered, so "No results found" never flashes before the data arrives.
 - The root element gets `data-loaded="true"` once the first load has finished, with a result or with an error, and keeps it during later reloads. Tests can wait for `.grid[data-loaded]`.
-- `aria-busy` on the root is `true` while the provider loads and before the first load has finished.
+- `aria-busy` on the root is `true` while the provider loads and before the first load has finished. A load that ends on a page past the last one counts as running until the last page has arrived (the `page` rules are under [Slots](#slots)).
 - With `autoLoad: false` the Grid waits for a load that is already running when it mounts; when the provider is idle it counts as loaded and shows what the provider has.
 - The first load starts in the Grid's `onMounted`, after the `setup()` and `onMounted()` of everything in its slots. A filter component in `#toolbar` can therefore write its default value or register an `ElasticSearchDataProvider` clause there: the Grid sends one request that already has it, and a page restored from the URL stays. Later state changes reload from the first page as usual.
 - `#table` receives `loaded`; pass it to `GridTable` as `:loaded` when you render the default table yourself.
