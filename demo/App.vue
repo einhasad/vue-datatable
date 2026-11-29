@@ -720,6 +720,29 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="elasticsearch-provider"
+        class="demo-section"
+      >
+        <h2>Elasticsearch Provider</h2>
+        <p>
+          <code>ElasticSearchDataProvider</code> builds the search request from the grid state. Here an in-browser
+          stand-in answers instead of a cluster. <code>clauses</code> turn the two filters into query clauses,
+          <code>alwaysFilters</code> adds one to every request, and <code>filtersIn: 'query'</code> puts them where
+          they also filter aggregations. The rows are the buckets of a <code>composite</code> aggregation:
+          <code>compositeCursors</code> keeps its cursor in the state provider (see the URL after
+          <strong>Next</strong>), <code>nextCompositePage()</code> and <code>firstCompositePage()</code> move through
+          the pages, and a filter change starts from the first page again. Open <em>Request body</em> to see what
+          is sent.
+        </p>
+        <ExampleFrame
+          file="ElasticsearchExample.vue"
+          :source="elasticsearchSource"
+        >
+          <ElasticsearchExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="state-inmemory"
         class="demo-section"
       >
@@ -1224,6 +1247,7 @@ import ExampleFrame from './components/ExampleFrame.vue'
 import BasicExample from './components/BasicExample.vue'
 import ArrayProviderExample from './components/ArrayProviderExample.vue'
 import HttpProviderExample from './components/HttpProviderExample.vue'
+import ElasticsearchExample from './components/ElasticsearchExample.vue'
 import InMemoryStateExample from './components/InMemoryStateExample.vue'
 import LocalStorageStateExample from './components/LocalStorageStateExample.vue'
 import QueryParamsStateExample from './components/QueryParamsStateExample.vue'
@@ -1247,6 +1271,7 @@ import MassActionExample from './components/MassActionExample.vue'
 import basicSource from './components/BasicExample.vue?raw'
 import arrayProviderSource from './components/ArrayProviderExample.vue?raw'
 import httpProviderSource from './components/HttpProviderExample.vue?raw'
+import elasticsearchSource from './components/ElasticsearchExample.vue?raw'
 import inMemoryStateSource from './components/InMemoryStateExample.vue?raw'
 import localStorageStateSource from './components/LocalStorageStateExample.vue?raw'
 import queryParamsStateSource from './components/QueryParamsStateExample.vue?raw'
@@ -1291,7 +1316,8 @@ const navGroups: NavGroup[] = [
     label: 'Data providers',
     links: [
       { id: 'array-provider', title: 'Array Provider' },
-      { id: 'callback-provider', title: 'Callback Provider' }
+      { id: 'callback-provider', title: 'Callback Provider' },
+      { id: 'elasticsearch-provider', title: 'Elasticsearch Provider' }
     ]
   },
   {

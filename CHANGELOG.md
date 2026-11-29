@@ -76,6 +76,14 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `useFilterField({ multiple: true })` works on `string[]` values (`currentValue`, `localValue`, `setFilter`, `defaultValue`); types `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn` and `FilterValue` are exported.
 - `column.footerComponent: (models) => ComponentOptions` renders a footer cell as a component (for example a bold total); since 0.5.0 `footer` is plain text. It wins over `footer` on the same column, and a column with only `footerComponent` shows the footer row. The helper `getFooterComponent(column, models)` is exported next to `getFooterContent`.
 
+### Demo site
+- New Elasticsearch Provider example: filter clauses, `alwaysFilters`, `filtersIn: 'query'`, rows built from the buckets of a `composite` aggregation and its cursor in the URL. An in-browser stand-in answers the requests.
+- Infinite Scroll example accumulates its pages with `useInfiniteScroll` (`bufferSize: 100`) instead of hand-written windowing.
+- Cursor Pagination example renders its Load More button in the Grid's `#pagination` slot, accumulates its pages with `useInfiniteScroll` and keeps the loaded rows on screen while the next page loads.
+- Callback Provider example maps the server envelope with `responseAdapter`, dedupes same-tick loads and shows `toQueryParams()` as an export link.
+- Loading States example has a "Refresh silently" button.
+- Mass Action example uses `useRowSelection()` and `selectionColumn()` instead of its hand-written checkbox column, and gains a "select all on this page" checkbox.
+
 ## [0.5.1] - 2026-11-27
 
 ### Fixed
@@ -83,8 +91,6 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - The column filter input shows one focus ring (on `.grid-search-input-wrap`) even when the page has its own global `:focus-visible` outline.
 
 ### Demo site
-- Cursor Pagination example renders its Load More button in the Grid's `#pagination` slot and keeps the loaded rows on screen while the next page loads.
-- Mass Action example uses `useRowSelection()` and `selectionColumn()` instead of its hand-written checkbox column, and gains a "select all on this page" checkbox.
 - Infinite Scroll example keeps the visible rows in place when its 100-row window slides forward, so reaching the bottom loads one page instead of jumping.
 - Filter inputs show a single focus ring in the demo theme.
 
