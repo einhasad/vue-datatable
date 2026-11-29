@@ -1,19 +1,19 @@
 <template>
   <tr class="grid-search-row">
     <td
-      v-for="{ column, key } in searchCells"
+      v-for="{ column, key, controlType, component } in searchCells"
       :key="key"
       class="grid-search-cell"
       :data-column-key="getColumnKey(column)"
     >
       <component
-        :is="registeredComponent(column)"
-        v-if="column.filter && registeredComponent(column)"
+        :is="component"
+        v-if="column.filter && component"
         :filter="column.filter"
         :state-provider="stateProvider"
       />
       <div
-        v-else-if="column.filter?.type === 'text'"
+        v-else-if="controlType === 'text'"
         class="grid-search-input-wrap"
         :class="{ 'is-active': getFilterValue(column).length > 0 }"
       >
@@ -49,7 +49,7 @@
         >
       </div>
       <select
-        v-else-if="column.filter?.type === 'select'"
+        v-else-if="controlType === 'select'"
         class="grid-search-select"
         :value="getFilterValue(column)"
         :aria-label="getAccessibleName(column)"
@@ -76,6 +76,14 @@ import type { Column, FilterComponents } from './types'
 import type { StateProvider } from './state/StateProvider'
 import { firstFilterValue } from './state/stateCore'
 import { shouldShowColumn, getColumnLabel, getColumnKey } from './utils'
+import { warnOnceInDev } from './devWarning'
+
+interface SearchCell<T> {
+  column: Column<T>
+  key: string
+  controlType?: string
+  component?: Component
+}
 
 const props = defineProps<{
   columns: Column<T>[]
@@ -87,26 +95,37 @@ const emit = defineEmits<{
   filterChange: []
 }>()
 
+const BUILT_IN_TYPES = ['text', 'select']
+
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))
 })
 
-const searchCells = computed(() => {
+const searchCells = computed<SearchCell<T>[]>(() => {
   const occurrences = new Map<string, number>()
   return visibleColumns.value.map((column, colIndex) => {
     if (!column.filter) return { column, key: `column-${colIndex}` }
     const name = getFilterKey(column)
     const occurrence = occurrences.get(name) ?? 0
     occurrences.set(name, occurrence + 1)
-    return { column, key: `filter-${name}-${occurrence}` }
+    const controlType = shownType(column.filter.type)
+    return { column, key: `filter-${name}-${occurrence}`, controlType, component: registeredComponent(controlType) }
   })
 })
 
-function registeredComponent(column: Column<T>): Component | undefined {
-  const type = column.filter?.type
+function shownType(type: string | undefined): string {
+  if (type === undefined) return 'text'
+  if (registeredComponent(type) || BUILT_IN_TYPES.includes(type)) return type
+  warnOnceInDev(
+    `No filter component is registered for filter type "${type}". The filter row shows the text input for it. ` +
+    'Register a component under that type in filterComponents.'
+  )
+  return 'text'
+}
+
+function registeredComponent(type: string): Component | undefined {
   const registry = props.filterComponents
-  if (type === undefined || !registry || !Object.prototype.hasOwnProperty.call(registry, type)) return undefined
-  return registry[type]
+  return registry && Object.prototype.hasOwnProperty.call(registry, type) ? registry[type] : undefined
 }
 
 function getFilterKey(column: Column<T>): string {

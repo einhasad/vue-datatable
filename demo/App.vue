@@ -638,7 +638,7 @@
               <tr>
                 <td><code>filter</code></td>
                 <td><code>{ name, type?, placeholder?, options? }</code></td>
-                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. Any other <code>type</code> renders the component registered for it in <code>filterComponents</code>. The filter row has one cell per visible column.</td>
+                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. Without a <code>type</code> it is a text filter. Any other <code>type</code> renders the component registered for it in <code>filterComponents</code>; an unregistered type gets the text input and a console warning in development. The filter row has one cell per visible column.</td>
               </tr>
               <tr>
                 <td><code>expandToggle</code></td>

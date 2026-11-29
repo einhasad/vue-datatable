@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref, type PropType } from 'vue'
 import GridSearch from '../src/GridSearch.vue'
@@ -67,36 +67,79 @@ describe('GridSearch filterComponents', () => {
     expect(ranges[1].text()).toBe('1..9')
   })
 
-  it('renders an empty cell for a type that is neither registered nor built in', () => {
+  it('renders the text input for a type that is neither registered nor built in', async () => {
     const stateProvider = new InMemoryStateProvider()
 
     const wrapper = mount(GridSearch, { props: { columns: rangeColumns(), stateProvider } })
 
-    const cells = wrapper.findAll('td.grid-search-cell')
-    expect(cells).toHaveLength(3)
-    expect(cells[0].element.children).toHaveLength(0)
-    expect(cells[1].element.children).toHaveLength(0)
-    expect(cells[2].find('input.grid-search-input').exists()).toBe(true)
+    const inputs = wrapper.findAll('td.grid-search-cell > .grid-search-input-wrap > input.grid-search-input')
+    expect(inputs.map(input => input.attributes('aria-label'))).toEqual(['Filter by Id', 'Filter by Name', 'Filter by Status'])
+
+    await inputs[0].setValue('7')
+
+    expect(stateProvider.getAllFilters()).toEqual({ id: '7' })
+    expect(wrapper.emitted('filterChange')).toHaveLength(1)
   })
 
-  it('ignores a filter type that only matches an inherited object member', () => {
+  it('renders the text input for a filter without a type', async () => {
+    const stateProvider = new InMemoryStateProvider()
+    stateProvider.setFilter('name', 'Alice')
+    const columns: Column<TestItem>[] = [{ key: 'name', label: 'Name', filter: { name: 'name' } }]
+
+    const wrapper = mount(GridSearch, { props: { columns, stateProvider } })
+
+    const input = wrapper.find('td.grid-search-cell input.grid-search-input')
+    expect(input.attributes('aria-label')).toBe('Filter by Name')
+    expect((input.element as HTMLInputElement).value).toBe('Alice')
+
+    await input.setValue('Bob')
+
+    expect(stateProvider.getFilter('name')).toBe('Bob')
+  })
+
+  it('renders the component registered as text for a filter without a type and for an unknown type', () => {
+    const stateProvider = new InMemoryStateProvider()
+    const columns: Column<TestItem>[] = [
+      { key: 'id', filter: { name: 'id' } },
+      { key: 'name', filter: { name: 'name', type: 'weekPicker' } },
+    ]
+
+    const wrapper = mount(GridSearch, { props: { columns, stateProvider, filterComponents: { text: FancyText } } })
+
+    expect(wrapper.findAll('input.fancy-text').map(input => input.attributes('aria-label')))
+      .toEqual(['Filter by id', 'Filter by name'])
+    expect(wrapper.find('input.grid-search-input').exists()).toBe(false)
+  })
+
+  it('does not take an inherited object member for a registered component', () => {
     const stateProvider = new InMemoryStateProvider()
     const columns: Column<TestItem>[] = [{ key: 'name', filter: { name: 'name', type: 'constructor' } }]
 
     const wrapper = mount(GridSearch, { props: { columns, stateProvider, filterComponents: { range: RangeFilter } } })
 
-    expect(wrapper.find('td.grid-search-cell').element.children).toHaveLength(0)
+    const cell = wrapper.find('td.grid-search-cell')
+    expect(cell.element.children).toHaveLength(1)
+    expect(cell.find('input.grid-search-input').exists()).toBe(true)
   })
 
   it('lets a registered component replace the built-in text input', () => {
     const stateProvider = new InMemoryStateProvider()
 
     const wrapper = mount(GridSearch, {
-      props: { columns: rangeColumns(), stateProvider, filterComponents: { text: FancyText } },
+      props: { columns: rangeColumns().slice(2), stateProvider, filterComponents: { text: FancyText } },
     })
 
     expect(wrapper.find('input.fancy-text').attributes('aria-label')).toBe('Filter by status')
     expect(wrapper.find('input.grid-search-input').exists()).toBe(false)
+  })
+
+  it('keeps a cell without a control when a component that renders nothing is registered for the type', () => {
+    const stateProvider = new InMemoryStateProvider()
+    const columns: Column<TestItem>[] = [{ key: 'name', filter: { name: 'name', type: 'panelOnly' } }]
+
+    const wrapper = mount(GridSearch, { props: { columns, stateProvider, filterComponents: { panelOnly: () => null } } })
+
+    expect(wrapper.find('td.grid-search-cell').element.children).toHaveLength(0)
   })
 
   it('keeps a component bound to its own filter when a column before it is hidden', async () => {
@@ -155,5 +198,68 @@ describe('filterComponents through GridTable and Grid', () => {
 
     expect(loadFn).toHaveBeenCalledTimes(2)
     expect(loadFn.mock.calls[1][0]).toEqual({ sortOrder: null, searchParams: { id: ['1', '9'] } })
+  })
+})
+
+describe('GridSearch unknown filter type dev warning', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  async function mountFresh(columns: Column<TestItem>[], filterComponents?: FilterComponents): Promise<void> {
+    const { default: FreshGridSearch } = await import('../src/GridSearch.vue')
+    mount(FreshGridSearch, { props: { columns, stateProvider: new InMemoryStateProvider(), filterComponents } })
+  }
+
+  function gridWarnings(): string[] {
+    return vi.mocked(console.warn).mock.calls.map(call => String(call[0])).filter(message => message.startsWith('[grid]'))
+  }
+
+  const weekColumns: Column<TestItem>[] = [
+    { key: 'id', filter: { name: 'createdWeek', type: 'weekPicker' } },
+    { key: 'name', filter: { name: 'closedWeek', type: 'weekPicker' } },
+    { key: 'status', filter: { name: 'status', type: 'traffic' } },
+  ]
+
+  it('warns once per unknown type outside production and names the type', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.resetModules()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await mountFresh(weekColumns)
+    await mountFresh(weekColumns)
+
+    expect(gridWarnings()).toEqual([
+      '[grid] No filter component is registered for filter type "weekPicker". The filter row shows the text input for it. Register a component under that type in filterComponents.',
+      '[grid] No filter component is registered for filter type "traffic". The filter row shows the text input for it. Register a component under that type in filterComponents.',
+    ])
+  })
+
+  it('stays silent when NODE_ENV is production', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.resetModules()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await mountFresh(weekColumns)
+
+    expect(gridWarnings()).toEqual([])
+  })
+
+  it('stays silent for filters without a type, built-in types and registered types', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.resetModules()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const columns: Column<TestItem>[] = [
+      { key: 'id', filter: { name: 'id' } },
+      { key: 'name', filter: { name: 'name', type: 'text' } },
+      { key: 'status', filter: { name: 'status', type: 'select', options: [] } },
+      { label: 'Range', filter: { name: 'range', type: 'range' } },
+    ]
+
+    await mountFresh(columns, { range: RangeFilter })
+
+    expect(gridWarnings()).toEqual([])
   })
 })

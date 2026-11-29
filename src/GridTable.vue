@@ -207,6 +207,7 @@ import GridColumnHeader from './GridColumnHeader.vue'
 import GridSearch from './GridSearch.vue'
 import ChevronIndent from './ChevronIndent.vue'
 import { InMemoryRowStateProvider } from './rowState/InMemoryRowStateProvider'
+import { warnOnceInDev } from './devWarning'
 
 
 const props = withDefaults(defineProps<{
@@ -306,24 +307,9 @@ function onToggle(item: T, depth: number): void {
   }
 }
 
-let undefinedRowKeyWarned = false
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== 'production'
-  } catch {
-    return false
-  }
-}
-
-function warnUndefinedRowKey(): void {
-  if (undefinedRowKeyWarned) return
-  undefinedRowKeyWarned = true
-  console.warn(
-    '[grid] rowKey returned undefined for an item — row-state features (expansion, selection, etc.) ' +
-    "won't persist across pagination/filter. Provide :row-key=\"(item) => item.someId\"."
-  )
-}
+const UNDEFINED_ROW_KEY_WARNING =
+  'rowKey returned undefined for an item — row-state features (expansion, selection, etc.) ' +
+  "won't persist across pagination/filter. Provide :row-key=\"(item) => item.someId\"."
 
 interface FlatRow { item: T; depth: number; key: string; flatIndex: number }
 
@@ -333,7 +319,7 @@ const flatRows = computed<FlatRow[]>(() => {
   const walk = (items: readonly T[], depth: number, prefix: string): void => {
     items.forEach((item, idx) => {
       const k = resolveRowKeyFn.value(item)
-      if (k === undefined && isDevEnvironment()) warnUndefinedRowKey()
+      if (k === undefined) warnOnceInDev(UNDEFINED_ROW_KEY_WARNING)
       const key = `${prefix}${k ?? `__idx_${idx}`}`
       out.push({ item, depth, key, flatIndex: flat++ })
       if (isExpandedItem(item, depth)) {
