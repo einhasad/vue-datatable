@@ -81,7 +81,7 @@
                 @keydown="activateOnKey($event, onRowClick && (() => handleRowClick(row.item)))"
               >
                 <td
-                  v-for="(column, colIndex) in visibleColumns"
+                  v-for="({ column, shown, component }, colIndex) in cellsOf(row)"
                   :key="column.sort || colIndex"
                   class="grid-cell"
                   :data-column-key="getColumnKey(column)"
@@ -90,7 +90,7 @@
                   @click="column.action && column.action(row.item)"
                   @keydown="activateOnKey($event, column.action && (() => column.action!(row.item)))"
                 >
-                  <template v-if="shouldShowCell(column, row.item)">
+                  <template v-if="shown">
                     <ChevronIndent
                       v-if="column.expandToggle && (isExpandable || isExpandableItem(row.item, row.depth))"
                       :depth="row.depth"
@@ -99,8 +99,8 @@
                       @toggle="onToggle(row.item, row.depth)"
                     />
                     <DynamicComponent
-                      v-if="getCellComponent(column, row.item, row.flatIndex, buildRowContext(row.item, row.depth))"
-                      :options="getCellComponent(column, row.item, row.flatIndex, buildRowContext(row.item, row.depth))!"
+                      v-if="component"
+                      :options="component"
                     />
                     <span v-else>{{ getCellValue(column, row.item, row.flatIndex) }}</span>
                   </template>
@@ -190,7 +190,7 @@
 
 <script setup lang="ts" generic="T">
 import { computed, watch } from 'vue'
-import type { Column, FilterComponents, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
+import type { Column, ComponentOptions, FilterComponents, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
 import type { StateProvider } from './state/StateProvider'
 import {
   getCellValue,
@@ -347,6 +347,20 @@ const flatRows = computed<FlatRow[]>(() => {
   return out
 })
 
+interface RowCell {
+  column: Column<T>
+  shown: boolean
+  component: ComponentOptions | null
+}
+
+function cellsOf(row: FlatRow): RowCell[] {
+  const rowContext = hasComponentColumn.value ? buildRowContext(row.item, row.depth) : undefined
+  return visibleColumns.value.map((column) => {
+    const shown = shouldShowCell(column, row.item)
+    return { column, shown, component: shown ? getCellComponent(column, row.item, row.flatIndex, rowContext) : null }
+  })
+}
+
 function rowDataQaFor(row: FlatRow): string {
   if (props.rowDataQa === 'index') return `row-${row.flatIndex}`
   const ownKey = resolveRowKeyFn.value(row.item)
@@ -378,6 +392,8 @@ const showsLoadingRow = computed(() => loaderShown.value && !overlayActive.value
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))
 })
+
+const hasComponentColumn = computed(() => visibleColumns.value.some(column => column.component))
 
 const hasFooter = computed(() => {
   return visibleColumns.value.some(column => column.footer ?? column.footerComponent)
