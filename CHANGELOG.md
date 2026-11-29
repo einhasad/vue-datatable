@@ -39,6 +39,14 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - `params` in the config, `setParams(params)` and `getParams()` hold base params that are not filters. `loadFn` receives them as `options.params` (new optional field of `LoadOptions`).
   - `dedupe: 'tick' | 'in-flight'` shares one `loadFn` call between identical loads of the same tick, or for as long as the first is pending. Off by default.
   - Types `CallbackResponseAdapter` and `CallbackDedupe` are exported.
+- `ElasticSearchDataProvider` pages `composite` aggregations with a cursor:
+  - `compositeCursors: string[]` in the config lists the aggregations. The cursor of each is kept in the state provider as JSON under `after-<aggregation>` (in the URL with `QueryParamsStateProvider`) and sent as `composite.after`.
+  - `getCompositePagination(name?)` returns `{ after, next, hasNextPage, hasPreviousPage }` and is reactive. `nextCompositePage(name?)` and `firstCompositePage(name?)` change the page and never reject.
+  - A load drops the cursor when a filter or the sort in the state provider changed since the load before it.
+  - With `compositeCursors` set, requests with the same body that start in the same tick are sent once, so a page change inside a Grid costs one request.
+  - Type `ElasticCompositePagination` is exported. Replace code that wrote `after` into the aggregation config with `setAggregations()`.
+- `ElasticSearchDataProvider` option `rows: (response) => T[]` builds the rows from a response, for example from aggregation buckets. Default: the `_source` of every hit, as before. `pageSize: 0` asks for no hits and reports `totalPages: 0` instead of `Infinity`.
+- `ElasticSearchDataProvider.aggregation(response, name)` (static) and `getAggregation(name)` (last response) return one aggregation without the `filter` wrapper a post filter adds. `getAggregations()` and `getAggregation()` are reactive now, so a computed or a watcher over them updates when a response arrives.
 - `ElasticSearchDataProvider` turns state-provider filters into query clauses:
   - `clauses: Record<string, (value) => clause>` in the config, `registerClause(name, builder)` and `unregisterClause(name)`. A filter with a value and a builder under its name adds the returned clause to every request.
   - `alwaysFilters: unknown[]` are clauses for every request.

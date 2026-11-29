@@ -284,7 +284,63 @@ Filters of the state provider become query clauses through `clauses`:
 - `filtersIn: 'query'` puts them in the query: `{ bool: { filter: [...] } }`, with the query of `defaultQuery` / `setElasticQuery()` kept in `bool.must`. Use it when the grid renders aggregation buckets (a `composite` aggregation), which a post filter does not reach.
 - `beforeLoad(provider)` runs at the start of every load, before the request body is built: rebuild what depends on the current state there, for example `provider.setAggregations(...)`. When it throws, the load rejects and no request is sent.
 
-Without `clauses` and `alwaysFilters` nothing is derived from the state: build the query yourself with `setElasticQuery()` / `setPostFilter()` and the static helpers (`buildMatchQuery`, `buildMultiMatchQuery`, `buildBoolQuery`, `buildTermQuery`, `buildRangeQuery`, `buildTermsAggregation`, `buildDateHistogramAggregation`). Other methods: `setFrom()`, `getTotalHits()`, `setAggregations()`, `getAggregationConfig()`, `getAggregations()` (the aggregations of the last response) and `getRequestBody()` (the body a load would send now, clauses included, for an export).
+Without `clauses` and `alwaysFilters` nothing is derived from the state: build the query yourself with `setElasticQuery()` / `setPostFilter()` and the static helpers (`buildMatchQuery`, `buildMultiMatchQuery`, `buildBoolQuery`, `buildTermQuery`, `buildRangeQuery`, `buildTermsAggregation`, `buildDateHistogramAggregation`). Other methods: `setFrom()`, `getTotalHits()`, `setAggregations()`, `getAggregationConfig()`, `getAggregations()` (the aggregations of the last response), `getAggregation(name)` (one of them, without the `filter` wrapper a post filter adds) and `getRequestBody()` (the body a load would send now, clauses and cursors included, for an export). `getAggregations()` and `getAggregation()` are reactive.
+
+#### Pages of a composite aggregation
+
+A `composite` aggregation returns its buckets in pages: every response carries an `after_key`, and the next request sends it as `composite.after`. List the aggregation in `compositeCursors` and the provider does that:
+
+```vue
+<template>
+  <Grid :data-provider="provider" :columns="columns">
+    <template #pagination>
+      <button type="button" :disabled="!position?.hasPreviousPage" @click="provider.firstCompositePage()">First page</button>
+      <button type="button" :disabled="!position?.hasNextPage || provider.isLoading()" @click="provider.nextCompositePage()">Next</button>
+    </template>
+  </Grid>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { ElasticSearchDataProvider, Grid, type Column } from '@einhasad-vue/datatable-vue'
+
+interface PartTotal { part: string; quantity: number }
+interface PartBucket { key: { part: string }; quantity: { value: number } }
+
+const provider = new ElasticSearchDataProvider<PartTotal>({
+  url: '/es/order-lines/_search',
+  pageSize: 0,
+  filtersIn: 'query',
+  clauses: { status: ElasticSearchDataProvider.termClause('status') },
+  aggregations: {
+    by_part: {
+      composite: { size: 50, sources: [{ part: { terms: { field: 'part' } } }] },
+      aggs: { quantity: { sum: { field: 'quantity' } } }
+    }
+  },
+  compositeCursors: ['by_part'],
+  rows: response =>
+    (ElasticSearchDataProvider.aggregation<{ buckets: PartBucket[] }>(response, 'by_part')?.buckets ?? [])
+      .map(bucket => ({ part: bucket.key.part, quantity: bucket.quantity.value }))
+})
+
+const position = computed(() => provider.getCompositePagination())
+
+const columns: Column<PartTotal>[] = [
+  { key: 'part', label: 'Part' },
+  { key: 'quantity', label: 'Quantity' }
+]
+</script>
+```
+
+- **The cursor lives in the state provider**, as JSON under the key `after-<aggregation>`, so with `QueryParamsStateProvider` it is in the URL (`search-after-by_part=...`) and a reload or a shared link opens the same page. The provider adds it to the request as `composite.after`; the aggregation config you pass stays as it is, and an `after` you put there is not sent.
+- `getCompositePagination(name?)` returns `{ after, next, hasNextPage, hasPreviousPage }` for an aggregation of `compositeCursors` (the first one when you pass no name), else `null`. `after` is the cursor of the requested page, `next` the `after_key` of the last response. `hasNextPage` is true when that response has an `after_key` and as many buckets as `composite.size`. It is reactive.
+- `nextCompositePage(name?)` stores `next` as the cursor and loads. It does nothing while a load runs and on the last page. `firstCompositePage(name?)` drops the cursor and loads the first page. Both return a promise that never rejects: a failure is in `getError()` and in the Grid's `#error` slot. A composite aggregation cannot page backwards, so there is no "previous".
+- **A filter or sort change starts from the first page.** When a load finds other filters or another sort in the state provider than the load before it, with the same cursor, it drops the cursor. The `page` key does not count. Two cases keep the cursor: loads before the first response arrived (filters that set their defaults next to a cursor from the URL), and a cursor that changed together with the filters (the state provider followed the URL).
+- **Rows from buckets.** By default the rows are the `_source` of the hits. `rows: (response) => T[]` builds them from the response instead, here from the buckets; `load()` resolves with these rows too. `ElasticSearchDataProvider.aggregation(response, name)` reads one aggregation of a response without the `filter` wrapper a post filter adds. With `pageSize: 0` the request asks for no hits (`size: 0`) and `getOffsetPagination()` reports `totalPages: 0`.
+- **One request per page.** Inside a Grid a cursor change is a state change, so the Grid reloads too. With `compositeCursors` set, requests with the same body that start in the same tick are sent once. Without it every `load()` sends its request, as before.
+- Several aggregations can page side by side: `compositeCursors: ['by_part', 'by_owner']`, each with its own cursor. A filter or sort change drops all of them.
+- Use `filtersIn: 'query'` (or your own query) for filters that must narrow the buckets. With the default `post_filter` the provider wraps the aggregation in a `filter` aggregation; paging works the same, and `aggregation(response, name)` and `getAggregation(name)` return the inner result.
 
 - Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. The response of a superseded request still resolves to its own caller.
 - `getError()` returns the failure of the latest load or `null`, like `CallbackDataProvider`.
@@ -1083,7 +1139,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `ElasticClauseFn`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `ElasticClauseFn`, `ElasticCompositePagination`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

@@ -36,7 +36,8 @@ export type {
   ElasticQuery,
   ElasticResponse,
   ElasticHttpClient,
-  ElasticClauseFn
+  ElasticClauseFn,
+  ElasticCompositePagination
 } from './providers/ElasticSearchDataProvider.ts'
 
 // State Providers

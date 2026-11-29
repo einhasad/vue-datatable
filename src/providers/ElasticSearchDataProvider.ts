@@ -1,4 +1,4 @@
-import { ref, shallowRef, type Ref } from 'vue'
+import { nextTick, ref, shallowRef, type Ref } from 'vue'
 import type {
   DataProvider,
   LoadOptions,
@@ -12,6 +12,7 @@ import type {
 import type { FilterValue, StateProvider } from '../state/StateProvider'
 import { QueryParamsStateProvider } from '../state/QueryParamsStateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
+import { activeFilters } from '../state/toQueryParams'
 import { toError } from './loadError'
 
 /**
@@ -75,6 +76,40 @@ export class DefaultElasticResponseAdapter implements ElasticResponseAdapter {
 export type ElasticClauseFn = (value: FilterValue) => unknown
 
 /**
+ * Position of a `composite` aggregation that pages with a cursor.
+ */
+export interface ElasticCompositePagination {
+  /** Cursor of the requested page (`composite.after`), `null` on the first page. */
+  after: Record<string, unknown> | null
+  /** Cursor of the next page (`after_key` of the last response), `null` when that response was the last page. */
+  next: Record<string, unknown> | null
+  hasNextPage: boolean
+  hasPreviousPage: boolean
+}
+
+interface CompositeResult {
+  buckets?: unknown[]
+  after_key?: Record<string, unknown>
+}
+
+interface RequestedState {
+  filtersAndSort: string
+  cursors: string
+}
+
+function compositeCursorKey(aggregation: string): string {
+  return `after-${aggregation}`
+}
+
+function serialized(value: unknown): string | null {
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return null
+  }
+}
+
+/**
  * Constructor parameters for ElasticsearchDataProvider
  */
 export interface ElasticsearchDataProviderConfig<T = unknown> {
@@ -101,6 +136,16 @@ export interface ElasticsearchDataProviderConfig<T = unknown> {
   filtersIn?: 'post_filter' | 'query'
   /** Called at the start of every load, before the request is built, for example to rebuild aggregations. */
   beforeLoad?: (provider: ElasticSearchDataProvider<T>) => void
+  /**
+   * Builds the rows from a response. Default: the `_source` of every hit. Use it when the rows are
+   * aggregation buckets.
+   */
+  rows?: (response: ElasticResponse) => T[]
+  /**
+   * Names of `composite` aggregations that page with a cursor. The cursor of each is kept in the state
+   * provider under `after-<name>` and is dropped when a filter or the sort changes.
+   */
+  compositeCursors?: string[]
 }
 
 /**
@@ -123,6 +168,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private readonly alwaysFilters: unknown[]
   private readonly filtersIn: 'post_filter' | 'query'
   private readonly beforeLoad?: (provider: ElasticSearchDataProvider<T>) => void
+  private readonly compositeCursors: string[]
+  private readonly rowsOf: (response: ElasticResponse<T>) => T[]
 
   private loading: Ref<boolean>
   private items: Ref<T[]>
@@ -134,7 +181,10 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private latestRequestId = 0
   private readonly lastError = shallowRef<Error | null>(null)
   private visibleLoad: Promise<LoadResult<T>> | null = null
-  private lastAggregations: Record<string, unknown> | undefined
+  private readonly lastAggregations = shallowRef<Record<string, unknown> | undefined>(undefined)
+  private requestedState: RequestedState | null = null
+  private pageLoaded = false
+  private sentThisTick: { body: string, response: Promise<unknown> } | null = null
   private keysetPaginationState: KeysetPaginationState | null = null
   // Reactive so consumers (e.g. useGridState) observe pagination updates.
   private offsetPaginationState: Ref<OffsetPaginationState | null> = ref(null)
@@ -145,6 +195,8 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     this.alwaysFilters = config.alwaysFilters ?? []
     this.filtersIn = config.filtersIn ?? 'post_filter'
     this.beforeLoad = config.beforeLoad
+    this.compositeCursors = config.compositeCursors ?? []
+    this.rowsOf = config.rows ?? (response => response.hits.hits.map(hit => hit._source))
     this.url = config.url
     this.esIndex = config.index
     this.pageSize = config.pageSize ?? 20
@@ -221,9 +273,80 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     return { bool: { must: this.currentPostFilter ? [this.currentPostFilter, ...clauses] : clauses } }
   }
 
+  private compositeAfter(aggregation: string): Record<string, unknown> | null {
+    const stored = this.stateProvider.getValue(compositeCursorKey(aggregation))
+    if (typeof stored !== 'string') return null
+    try {
+      const after: unknown = JSON.parse(stored)
+      return typeof after === 'object' && after !== null && !Array.isArray(after)
+        ? after as Record<string, unknown>
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  private requestAggregations(): Record<string, unknown> | undefined {
+    if (!this.aggregationsConfig || this.compositeCursors.length === 0) return this.aggregationsConfig
+    const aggregations = { ...this.aggregationsConfig }
+    for (const name of this.compositeCursors) {
+      const aggregation = aggregations[name] as { composite?: Record<string, unknown> } | undefined
+      if (!aggregation?.composite) continue
+      const { after: _, ...composite } = aggregation.composite
+      const after = this.compositeAfter(name)
+      aggregations[name] = { ...aggregation, composite: after ? { ...composite, after } : composite }
+    }
+    return aggregations
+  }
+
+  private stateSnapshot(): RequestedState {
+    const cursorKeys = this.compositeCursors.map(compositeCursorKey)
+    const filters = Object.entries(activeFilters(this.stateProvider, cursorKeys))
+      .sort(([first], [second]) => (first < second ? -1 : 1))
+    return {
+      filtersAndSort: JSON.stringify([filters, this.stateProvider.getSort()]),
+      cursors: JSON.stringify(cursorKeys.map(key => this.stateProvider.getValue(key)))
+    }
+  }
+
+  private dropStaleCompositeCursors(): void {
+    if (this.compositeCursors.length === 0) return
+    const current = this.stateSnapshot()
+    const previous = this.requestedState
+    const stale = this.pageLoaded
+      && previous !== null
+      && current.filtersAndSort !== previous.filtersAndSort
+      && current.cursors === previous.cursors
+    if (stale) this.compositeCursors.forEach(name => this.dropCompositeCursor(name))
+    this.requestedState = stale ? this.stateSnapshot() : current
+  }
+
+  private dropCompositeCursor(aggregation: string): void {
+    const key = compositeCursorKey(aggregation)
+    if (this.stateProvider.getValue(key) !== null) this.stateProvider.deleteValue(key)
+  }
+
+  private pagedAggregation(aggregation?: string): string | null {
+    const name = aggregation ?? this.compositeCursors[0]
+    return this.compositeCursors.includes(name) ? name : null
+  }
+
+  private sendOncePerTick(requestData: unknown): Promise<unknown> {
+    const body = this.compositeCursors.length > 0 ? serialized(requestData) : null
+    if (body === null) return this.httpClient(this.url, requestData)
+    if (this.sentThisTick?.body === body) return this.sentThisTick.response
+    const sent = { body, response: this.httpClient(this.url, requestData) }
+    this.sentThisTick = sent
+    void nextTick(() => {
+      if (this.sentThisTick === sent) this.sentThisTick = null
+    })
+    return sent.response
+  }
+
   private buildQuery(options: LoadOptions = { sortOrder: null }): ElasticQuery {
     const clauses = this.filterClauses()
     const postFilter = this.requestPostFilter(clauses)
+    const aggregations = this.requestAggregations()
     const query: ElasticQuery = {
       query: this.requestQuery(clauses),
       size: this.pageSize,
@@ -245,10 +368,10 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       query.sort = sort
     }
 
-    if (this.aggregationsConfig) {
+    if (aggregations) {
       if (postFilter) {
         const filteredAggs: Record<string, unknown> = {}
-        for (const [key, agg] of Object.entries(this.aggregationsConfig)) {
+        for (const [key, agg] of Object.entries(aggregations)) {
           if ((agg as Record<string, unknown>).global !== undefined) {
             filteredAggs[key] = agg
           } else {
@@ -260,7 +383,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
         }
         query.aggs = filteredAggs
       } else {
-        query.aggs = this.aggregationsConfig
+        query.aggs = aggregations
       }
     }
 
@@ -315,6 +438,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       if (options.sortField && options.sortOrder) {
         this.stateProvider.setSort(options.sortField, options.sortOrder)
       }
+      this.dropStaleCompositeCursors()
       this.beforeLoad?.(this)
 
       const query = this.buildQuery(options)
@@ -323,17 +447,18 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
         ? { index: this.esIndex, body: query }
         : query
 
-      const rawResponse = await this.httpClient(this.url, requestData)
+      const rawResponse = await this.sendOncePerTick(requestData)
       const response = this.responseAdapter.adapt<T>(rawResponse)
 
-      const items = response.hits.hits.map(hit => hit._source)
+      const items = this.rowsOf(response)
       if (requestId === this.latestRequestId) {
         this.totalHits.value = response.hits.total.value
         this.items.value = items
         if (response.aggregations) {
-          this.lastAggregations = response.aggregations
+          this.lastAggregations.value = response.aggregations
         }
         this.lastError.value = null
+        this.pageLoaded = true
       }
 
       return { items }
@@ -444,7 +569,50 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
    * Get aggregation results from last response
    */
   getAggregations(): Record<string, unknown> | undefined {
-    return this.lastAggregations
+    return this.lastAggregations.value
+  }
+
+  /**
+   * Result of one aggregation of the last response, without the `filter` wrapper a post filter adds.
+   */
+  getAggregation<R = unknown>(name: string): R | undefined {
+    return ElasticSearchDataProvider.aggregation<R>({ aggregations: this.lastAggregations.value }, name)
+  }
+
+  /**
+   * Position of a composite aggregation listed in `compositeCursors` (the first one by default), else `null`.
+   */
+  getCompositePagination(aggregation?: string): ElasticCompositePagination | null {
+    const name = this.pagedAggregation(aggregation)
+    if (name === null) return null
+    const after = this.compositeAfter(name)
+    const result = this.getAggregation<CompositeResult>(name)
+    const configured = this.aggregationsConfig?.[name] as { composite?: { size?: number } } | undefined
+    const pageSize = configured?.composite?.size
+    const pageIsFull = pageSize === undefined || (result?.buckets?.length ?? 0) >= pageSize
+    const next = result?.after_key && pageIsFull ? result.after_key : null
+    return { after, next, hasNextPage: next !== null, hasPreviousPage: after !== null }
+  }
+
+  /**
+   * Loads the next page of a composite aggregation. Does nothing while a load runs or on the last page.
+   * Never rejects: a failure is in `getError()`.
+   */
+  nextCompositePage(aggregation?: string): Promise<void> {
+    const name = this.pagedAggregation(aggregation)
+    const next = this.getCompositePagination(aggregation)?.next
+    if (name === null || !next || this.loading.value) return Promise.resolve()
+    this.stateProvider.setValue(compositeCursorKey(name), JSON.stringify(next))
+    return this.load().then(() => {}, () => {})
+  }
+
+  /**
+   * Drops the cursor of a composite aggregation and loads its first page. Never rejects.
+   */
+  firstCompositePage(aggregation?: string): Promise<void> {
+    const name = this.pagedAggregation(aggregation)
+    if (name !== null) this.dropCompositeCursor(name)
+    return this.load().then(() => {}, () => {})
   }
 
   // --- Keyset pagination (supported by default) ---
@@ -471,8 +639,16 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     return {
       ...offset,
       totalItems: this.totalHits.value,
-      totalPages: Math.ceil(this.totalHits.value / offset.pageSize)
+      totalPages: offset.pageSize > 0 ? Math.ceil(this.totalHits.value / offset.pageSize) : 0
     }
+  }
+
+  /**
+   * One aggregation of a response, without the `filter` wrapper the provider adds for a post filter.
+   */
+  static aggregation<R = unknown>(response: Pick<ElasticResponse, 'aggregations'>, name: string): R | undefined {
+    const result = response.aggregations?.[name] as Record<string, unknown> | undefined
+    return (result?.[name] ?? result) as R | undefined
   }
 
   // Static query builder helpers

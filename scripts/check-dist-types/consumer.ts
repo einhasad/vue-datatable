@@ -12,6 +12,7 @@ import {
   useInfiniteScroll,
   type Column,
   type DataProvider,
+  type ElasticCompositePagination,
   type ElasticsearchDataProviderConfig,
   type FilterValue,
   type StateProvider
@@ -163,3 +164,24 @@ export const untypedElasticConfig: ElasticsearchDataProviderConfig = { url: '/se
 
 // @ts-expect-error unknown place for the filters
 export const wrongFiltersIn: ElasticsearchDataProviderConfig = { url: '/search', filtersIn: 'must' }
+
+const compositeProvider = new ElasticSearchDataProvider<Repo>({
+  url: '/search',
+  pageSize: 0,
+  aggregations: { by_owner: { composite: { size: 50, sources: [{ owner: { terms: { field: 'owner' } } }] } } },
+  compositeCursors: ['by_owner'],
+  rows: response =>
+    (ElasticSearchDataProvider.aggregation<{ buckets: { key: { owner: string } }[] }>(response, 'by_owner')?.buckets ?? [])
+      .map((bucket, index) => ({ id: index, name: bucket.key.owner }))
+})
+
+export const compositePosition: ElasticCompositePagination | null = compositeProvider.getCompositePagination('by_owner')
+
+export const nextCompositeKey: Record<string, unknown> | null | undefined = compositePosition?.next
+
+export const compositePageChanges: Promise<void>[] = [
+  compositeProvider.nextCompositePage(),
+  compositeProvider.firstCompositePage('by_owner')
+]
+
+export const ownerBuckets: unknown[] = compositeProvider.getAggregation<{ buckets: unknown[] }>('by_owner')?.buckets ?? []
