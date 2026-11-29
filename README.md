@@ -1114,7 +1114,7 @@ Stable attributes for end-to-end and component tests, so a test does not depend 
 | Grid root | `data-qa="grid"`, `data-loaded="true"` once the first load has finished, `aria-busy` |
 | Row | `data-qa="row-<n>"` (position in the rendered rows, from 0), `data-row-key`, `data-depth` |
 | Header, filter, body and footer cell | `data-column-key="<column.key>"`, or the `sort` field when the column has no `key`; absent when it has neither |
-| Sort button | `data-qa="sort-<column.sort>"` |
+| Sort button | `data-qa="sort-<column.sort>"`, on the button that `GridColumnHeader` renders, so a `#headerCell` that uses `GridColumnHeader` needs no wrapper with the same `data-qa` |
 | Loading row / overlay / error | `data-qa="grid-loading"`, `data-qa="grid-overlay"`, `data-qa="grid-error"`. Find the loader by these, not by its text or by `role="status"`: while a load runs `loadingText` is also in `.grid-status`, which stays on the page when the grid is idle |
 | Expand chevron | `data-qa="grid-chevron"` |
 | `selectionColumn()` checkboxes | `data-qa="grid-select-all"` (header), `data-qa="grid-select-row"` (rows) |
