@@ -267,6 +267,32 @@
   color: var(--grid-loader-color);
 }
 
+.grid-table-wrapper--overlay {
+  position: relative;
+}
+
+.grid-overlay {
+  display: none;
+}
+
+.grid-overlay--active {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: absolute;
+  inset: 0;
+  background-color: var(--grid-overlay-bg, color-mix(in srgb, var(--grid-table-bg) 65%, transparent));
+  font-size: var(--grid-font-size);
+}
+
+.grid-overlay__label {
+  padding: 4px 12px;
+  border: 1px solid var(--grid-border-color);
+  border-radius: var(--grid-border-radius);
+  background-color: var(--grid-table-bg);
+  color: var(--grid-cell-color);
+}
+
 /* Footer */
 .grid-footer-row {
   background-color: var(--grid-header-bg);

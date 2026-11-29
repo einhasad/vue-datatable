@@ -1,5 +1,8 @@
 <template>
-  <div class="grid-table-wrapper">
+  <div
+    class="grid-table-wrapper"
+    :class="{ 'grid-table-wrapper--overlay': loaderMode === 'overlay' }"
+  >
     <table class="grid-table">
       <thead>
         <tr class="grid-header-row">
@@ -40,7 +43,7 @@
         </slot>
       </thead>
       <tbody>
-        <template v-if="loading && showLoader">
+        <template v-if="showsLoadingRow">
           <tr
             class="grid-loading-row"
             data-qa="grid-loading"
@@ -141,7 +144,7 @@
           </tr>
         </template>
       </tbody>
-      <tfoot v-if="!(loading && showLoader) && showFooter && hasFooter">
+      <tfoot v-if="!showsLoadingRow && showFooter && hasFooter">
         <tr class="grid-footer-row">
           <td
             v-for="(column, colIndex) in visibleColumns"
@@ -158,6 +161,23 @@
         </tr>
       </tfoot>
     </table>
+    <div
+      v-if="loaderMode === 'overlay'"
+      class="grid-overlay"
+      :class="{ 'grid-overlay--active': overlayActive }"
+      role="status"
+      data-qa="grid-overlay"
+    >
+      <slot
+        name="overlay"
+        :loading="overlayActive"
+      >
+        <span
+          v-if="overlayActive"
+          class="grid-overlay__label"
+        >Loading...</span>
+      </slot>
+    </div>
   </div>
 </template>
 
@@ -191,6 +211,7 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   loaded?: boolean
   showLoader?: boolean
+  loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
   rowOptions?: (model: T) => RowOptions
@@ -206,6 +227,7 @@ const props = withDefaults(defineProps<{
   loading: false,
   loaded: true,
   showLoader: true,
+  loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
   rowKeyField: 'id'
@@ -329,6 +351,12 @@ watch(
   { immediate: true, flush: 'post' }
 )
 
+
+const overlayActive = computed(() => {
+  return props.loading && props.showLoader && props.loaderMode === 'overlay' && props.items.length > 0
+})
+
+const showsLoadingRow = computed(() => props.loading && props.showLoader && !overlayActive.value)
 
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))

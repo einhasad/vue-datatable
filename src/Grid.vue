@@ -34,6 +34,7 @@
         :loading="loading"
         :loaded="loadedOnce"
         :show-loader="showLoader"
+        :loader-mode="loaderMode"
         :show-footer="showFooter"
         :empty-text="emptyText"
         :row-options="rowOptions"
@@ -96,6 +97,16 @@
         </template>
 
         <template
+          v-if="$slots.overlay"
+          #overlay="slotProps"
+        >
+          <slot
+            name="overlay"
+            v-bind="slotProps"
+          />
+        </template>
+
+        <template
           v-if="$slots.expandedRow"
           #expandedRow="slotProps"
         >
@@ -133,6 +144,7 @@ const props = withDefaults(defineProps<{
   rowOptions?: (model: T) => RowOptions
   onRowClick?: (model: T) => void
   showLoader?: boolean
+  loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
   autoLoad?: boolean
@@ -146,6 +158,7 @@ const props = withDefaults(defineProps<{
   filterComponents?: FilterComponents
 }>(), {
   showLoader: true,
+  loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
   autoLoad: true,
@@ -196,6 +209,7 @@ defineSlots<{
   row?: (props: { items: T[] }) => void
   empty?: () => void
   loader?: () => void
+  overlay?: (props: { loading: boolean }) => void
   expandedRow?: (props: { item: T, depth: number, rowKey: RowKey, toggle: () => void }) => void
   pagination?: (props: { pagination: PaginationInfo, setPage: (page: number) => Promise<void> }) => void
 }>()

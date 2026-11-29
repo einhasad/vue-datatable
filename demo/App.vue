@@ -346,7 +346,13 @@
                 <td><code>showLoader</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
-                <td>Shows the built-in loader row (or the <code>#loader</code> slot) while a load is running.</td>
+                <td>Shows the built-in loader row (or the <code>#loader</code> slot) while a load is running; in overlay mode, the overlay.</td>
+              </tr>
+              <tr>
+                <td><code>loaderMode</code></td>
+                <td><code>'replace' | 'overlay'</code></td>
+                <td><code>'replace'</code></td>
+                <td><code>'replace'</code> swaps the rows for the loader row on every load. <code>'overlay'</code> keeps rows and footer on screen under an overlay. See <a href="#loading-states">Loading States</a>.</td>
               </tr>
               <tr>
                 <td><code>showFooter</code></td>
@@ -457,6 +463,11 @@
                 <td><code>#loader</code></td>
                 <td>—</td>
                 <td>Custom loader UI shown while loading when <code>showLoader</code> is on.</td>
+              </tr>
+              <tr>
+                <td><code>#overlay</code></td>
+                <td><code>{ loading }</code></td>
+                <td>Content of the overlay in <code>loader-mode="overlay"</code>. <code>loading</code> is true while a reload keeps the rows on screen.</td>
               </tr>
               <tr>
                 <td><code>#expandedRow</code></td>
@@ -974,6 +985,25 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="loading-states"
+        class="demo-section"
+      >
+        <h2>Loading States</h2>
+        <p>
+          By default every load swaps the rows for a loader row. With <code>loader-mode="overlay"</code> a reload
+          keeps the rows on screen and covers them with the <code>#overlay</code> slot, so the table does not
+          change height while you page. The first load, which has no rows to keep, still shows the loader row, and
+          the empty state never appears before that load has finished.
+        </p>
+        <ExampleFrame
+          file="LoadingStatesExample.vue"
+          :source="loadingStatesSource"
+        >
+          <LoadingStatesExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="expandable-rows"
         class="demo-section"
       >
@@ -1156,6 +1186,7 @@ import FilterComponentsExample from './components/FilterComponentsExample.vue'
 import CustomColumnsExample from './components/CustomColumnsExample.vue'
 import RowActionsExample from './components/RowActionsExample.vue'
 import CustomizingExample from './components/CustomizingExample.vue'
+import LoadingStatesExample from './components/LoadingStatesExample.vue'
 import ExpandableRowsExample from './components/ExpandableRowsExample.vue'
 import ExpandedRowSlotExample from './components/ExpandedRowSlotExample.vue'
 import MassActionExample from './components/MassActionExample.vue'
@@ -1177,6 +1208,7 @@ import filterComponentsSource from './components/FilterComponentsExample.vue?raw
 import customColumnsSource from './components/CustomColumnsExample.vue?raw'
 import rowActionsSource from './components/RowActionsExample.vue?raw'
 import customizingSource from './components/CustomizingExample.vue?raw'
+import loadingStatesSource from './components/LoadingStatesExample.vue?raw'
 import expandableRowsSource from './components/ExpandableRowsExample.vue?raw'
 import expandedRowSlotSource from './components/ExpandedRowSlotExample.vue?raw'
 import massActionSource from './components/MassActionExample.vue?raw'
@@ -1234,7 +1266,8 @@ const navGroups: NavGroup[] = [
       { id: 'filter-components', title: 'Filter Components' },
       { id: 'custom-columns', title: 'Custom Columns' },
       { id: 'row-actions', title: 'Row Actions' },
-      { id: 'customizing', title: 'Customizing' }
+      { id: 'customizing', title: 'Customizing' },
+      { id: 'loading-states', title: 'Loading States' }
     ]
   },
   {

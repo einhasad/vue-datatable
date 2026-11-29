@@ -349,7 +349,8 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `columns` | `Column<T>[]` | required | Column definitions, see [Columns](#columns). |
 | `rowOptions` | `(model: T) => RowOptions` | | Attributes for each `<tr>` (`class`, `style`, `data-*`, ...). |
 | `onRowClick` | `(model: T) => void` | | Row click handler. Rows become focusable (`tabindex="0"`) and activate on Enter/Space. |
-| `showLoader` | `boolean` | `true` | Show the loading row while the provider loads. |
+| `showLoader` | `boolean` | `true` | Show the loading indicator (the loading row, or the overlay in overlay mode) while the provider loads. |
+| `loaderMode` | `'replace' \| 'overlay'` | `'replace'` | `'replace'` swaps the rows for the loading row on every load. `'overlay'` keeps rows and footer on screen under an overlay, see [Loading states](#loading-states). |
 | `showFooter` | `boolean` | `true` | Show the column footer row (`<tfoot>`) built from `column.footer` / `column.footerComponent`. It renders only when at least one visible column has one of them, and not while the loader shows. |
 | `emptyText` | `string` | `'No results found'` | Text of the empty state (override the whole thing with `#empty`). The empty state shows only after the first load has finished, see [Loading states](#loading-states). |
 | `autoLoad` | `boolean` | `true` | Call `dataProvider.refresh()` on mount. |
@@ -380,7 +381,8 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `#row` | `{ items }` | Replace the row-rendering loop. |
 | `#expandedRow` | `{ item, depth, rowKey, toggle }` | Panel rendered below an expanded row. |
 | `#empty` | none | Empty state. |
-| `#loader` | none | Loading state. |
+| `#loader` | none | Content of the loading row. |
+| `#overlay` | `{ loading: boolean }` | Content of the overlay in `loaderMode="overlay"`. Always rendered; `loading` is `true` while a reload keeps the rows on screen. |
 | `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void> }` | Pager. Rendered only when the provider has offset pagination. |
 
 Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1 and reloads once.
@@ -394,6 +396,32 @@ The Grid tracks whether its first load has finished ("loaded once"):
 - `aria-busy` on the root is `true` while the provider loads and before the first load has finished.
 - With `autoLoad: false` the Grid waits for a load that is already running when it mounts; when the provider is idle it counts as loaded and shows what the provider has.
 - `#table` receives `loaded`; pass it to `GridTable` as `:loaded` when you render the default table yourself.
+
+By default (`loaderMode="replace"`) every load swaps the rows for the loading row, which changes the table height. With `loader-mode="overlay"` a reload keeps the rows and the footer where they are and covers the table with an overlay:
+
+```vue
+<template>
+  <Grid :data-provider="provider" :columns="columns" loader-mode="overlay">
+    <template #overlay="{ loading }">
+      <span v-if="loading">Refreshing…</span>
+    </template>
+  </Grid>
+</template>
+
+<script setup lang="ts">
+import { Grid, ArrayDataProvider, type Column } from '@einhasad-vue/datatable-vue'
+
+interface Row { id: number; name: string }
+
+const provider = new ArrayDataProvider<Row>({ items: [{ id: 1, name: 'Alice' }] })
+const columns: Column<Row>[] = [{ key: 'name', label: 'Name' }]
+</script>
+```
+
+- The overlay element (`.grid-overlay`, `role="status"`, `data-qa="grid-overlay"`) stays in the DOM in overlay mode and gets the class `grid-overlay--active` while it shows. Without the `#overlay` slot it shows "Loading...".
+- While there are no rows to keep (the first load, or a reload of an empty result) the loading row with `#loader` shows instead, so the table keeps a height.
+- `showLoader: false` turns off both the loading row and the overlay.
+- The default styles need the table wrapper for positioning; when you replace `#table`, render `GridTable` with `loader-mode` yourself or draw your own overlay from the slot's `loading`.
 
 ## Columns
 
@@ -634,7 +662,7 @@ Inside custom cell components, `useRowState()` reads and changes the same row fl
 - `PagePagination` renders `<nav aria-label="Pagination">` with `<button type="button">` controls, `aria-current="page"` on the current page, and disabled "Previous page" / "Next page" buttons at the edges.
 - Filter inputs and selects are named `Filter by {column label}`. Components you register in `filterComponents` name their own controls.
 - Rows with `onRowClick` and cells with `action` are focusable and activate on Enter/Space.
-- The loader, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
+- The loader, the loading overlay, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
 - The grid root carries `aria-busy="true"` while it loads and before its first load has finished.
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
 - Controls you render through `component` need their own accessible name (for example `aria-label` on an icon button).
@@ -656,7 +684,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 
 Building blocks for custom layouts:
 
-- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `loaded`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). `loaded` defaults to `true`; while it is `false` the empty state is not rendered. Use it inside the `#table` slot to keep the default rendering.
+- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `loaded`, `loaderMode`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). `loaded` defaults to `true`; while it is `false` the empty state is not rendered. Use it inside the `#table` slot to keep the default rendering.
 - `GridColumnHeader` renders one header (`column`, `items?`, `sortState?`, `nextSortOrder?`; emits `sort` with a `SortState`).
 - `GridSearch` is the default filter row (`columns`, `stateProvider`, `filterComponents?`; emits `filterChange`). Its cells are keyed by filter name, so hiding or showing a column never hands a cell to another filter.
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).
@@ -728,6 +756,7 @@ Optional, not declared (the default styles fall back to the value shown; themes 
 | `--grid-sort-color` | `var(--grid-text-muted, #999)` | Sort icon of an unsorted column |
 | `--grid-sort-active-color` | `var(--grid-text-color, #111)` | Active sort icon, and the icon and text of a filter input that has a value |
 | `--grid-focus-ring` | `0 0 0 2px var(--grid-focus-shadow-color)` | Filter select `box-shadow` on focus |
+| `--grid-overlay-bg` | `color-mix(in srgb, var(--grid-table-bg) 65%, transparent)` | Backdrop of the loading overlay (`loaderMode="overlay"`) |
 | `--grid-expanded-bg` | `var(--grid-body-bg)` | Background of the `#expandedRow` panel row |
 | `--grid-expanded-padding` | `12px var(--grid-cell-padding, 8px 12px)` | Padding of the `#expandedRow` panel cell |
 | `--grid-chevron-color` | `currentColor` | Expand chevron |
