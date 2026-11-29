@@ -33,6 +33,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - A change of `page` in the state provider (browser back and forward, or `stateProvider.setValue('page', ...)`) loads that page; before it was ignored. A page change the Grid makes itself still loads once.
 - `useFilterField` accepts `filterName` as a string, ref or getter and follows it. Before, the name was read once at setup, so a filter cell reused for another column kept writing the old filter.
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
+- `useFilterField` stores a value that is not a string as text. A number or a boolean written by a control (a native `<select v-model="localValue">` with `:value="1"` options) becomes its string, `null`, `undefined` and objects clear the filter, and a numeric `defaultValue` is applied. Before, `localValue` with `lazy: false` and `commit()` threw `value.trim is not a function`, `setFilter(1)` put the number into the state and a numeric `defaultValue` was ignored. The types are unchanged: values are read back as strings.
 
 ### Added
 - `CallbackDataProvider` speaks REST without a wrapper class:

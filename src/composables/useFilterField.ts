@@ -40,18 +40,29 @@ export type UseMultipleFilterFieldReturn = FilterField<string[]>
 interface ValueShape<V extends FilterValue> {
   empty: () => V
   read: (stored: FilterValue | null) => V
+  fromControl: (written: unknown) => V
   isBlank: (value: V) => boolean
+}
+
+function asText(written: unknown): string {
+  if (typeof written === 'string') return written
+  return typeof written === 'number' || typeof written === 'boolean' || typeof written === 'bigint' ? String(written) : ''
 }
 
 const singleValue: ValueShape<string> = {
   empty: () => '',
   read: stored => firstFilterValue(stored),
+  fromControl: written => asText(Array.isArray(written) ? written[0] : written),
   isBlank: value => !value.trim(),
 }
 
 const multipleValues: ValueShape<string[]> = {
   empty: () => [],
   read: stored => (Array.isArray(stored) ? stored : stored ? [stored] : []),
+  fromControl: (written) => {
+    if (written === null || written === undefined) return []
+    return (Array.isArray(written) ? written : [written]).map(asText)
+  },
   isBlank: value => value.every(entry => !entry.trim()),
 }
 
@@ -59,10 +70,11 @@ function createFilterField<V extends FilterValue>(
   options: FilterFieldOptions & { defaultValue?: V },
   shape: ValueShape<V>,
 ): FilterField<V> {
-  const { stateProvider, defaultValue, lazy = true } = options
+  const { stateProvider, lazy = true } = options
   const filterName = (): string => toValue(options.filterName)
   const stored = stateProvider.getFilter(filterName())
-  const initialDefault = stored === null && defaultValue?.length ? defaultValue : null
+  const defaultValue = shape.fromControl(options.defaultValue)
+  const initialDefault = stored === null && defaultValue.length ? defaultValue : null
 
   const currentValue = ref(initialDefault ?? shape.read(stored)) as Ref<V>
 
@@ -78,8 +90,8 @@ function createFilterField<V extends FilterValue>(
   )
 
   function setFilter(value: V): void {
-    currentValue.value = value
-    stateProvider.setFilter(filterName(), value)
+    currentValue.value = shape.fromControl(value)
+    stateProvider.setFilter(filterName(), currentValue.value)
   }
 
   function clearFilter(): void {
@@ -90,7 +102,7 @@ function createFilterField<V extends FilterValue>(
   const localValue = computed({
     get: () => currentValue.value,
     set: (value: V) => {
-      currentValue.value = value
+      currentValue.value = shape.fromControl(value)
       if (!lazy) commit()
     }
   })
