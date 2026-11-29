@@ -99,6 +99,7 @@ export {
   getFooterContent,
   getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   buildAttributes,
   mergeClasses,
   normalizeStyle

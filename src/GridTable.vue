@@ -10,6 +10,7 @@
             v-for="(column, colIndex) in visibleColumns"
             :key="column.sort || colIndex"
             class="grid-header-cell"
+            :data-column-key="getColumnKey(column)"
             :aria-sort="ariaSortFor(column)"
           >
             <slot
@@ -73,7 +74,7 @@
               :key="row.key"
             >
               <tr
-                :data-qa="'row-' + row.flatIndex"
+                :data-qa="rowDataQaFor(row)"
                 :data-row-key="row.key"
                 :data-depth="row.depth"
                 class="grid-row"
@@ -86,6 +87,7 @@
                   v-for="(column, colIndex) in visibleColumns"
                   :key="column.sort || colIndex"
                   class="grid-cell"
+                  :data-column-key="getColumnKey(column)"
                   v-bind="buildAttributes(getCellOptions(column, row.item))"
                   :tabindex="column.action ? 0 : undefined"
                   @click="column.action && column.action(row.item)"
@@ -151,6 +153,7 @@
             v-for="(column, colIndex) in visibleColumns"
             :key="column.sort || colIndex"
             class="grid-footer-cell"
+            :data-column-key="getColumnKey(column)"
             v-bind="buildAttributes(getFooterOptions(column, items))"
           >
             <DynamicComponent
@@ -196,6 +199,7 @@ import {
   getFooterContent,
   getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   buildAttributes
 } from './utils'
 import DynamicComponent from './DynamicComponent.vue'
@@ -225,6 +229,7 @@ const props = withDefaults(defineProps<{
   isExpandable?: (item: T, depth: number) => boolean
   rowStateProvider?: RowStateProvider
   filterComponents?: FilterComponents
+  rowDataQa?: 'index' | 'key'
 }>(), {
   loading: false,
   loaded: true,
@@ -232,7 +237,8 @@ const props = withDefaults(defineProps<{
   loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
-  rowKeyField: 'id'
+  rowKeyField: 'id',
+  rowDataQa: 'index'
 })
 
 const emit = defineEmits<{
@@ -339,6 +345,11 @@ const flatRows = computed<FlatRow[]>(() => {
   walk(props.items, 0, '')
   return out
 })
+
+function rowDataQaFor(row: FlatRow): string {
+  const ownKey = props.rowDataQa === 'key' ? resolveRowKeyFn.value(row.item) : undefined
+  return `row-${ownKey ?? row.flatIndex}`
+}
 
 watch(
   () => props.items,

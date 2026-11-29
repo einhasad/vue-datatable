@@ -36,6 +36,7 @@ import '@einhasad-vue/datatable-vue/grid-default-styles.css'
 - [Rendering HTML (security)](#rendering-html-security)
 - [Expandable rows](#expandable-rows)
 - [Accessibility](#accessibility)
+- [Test hooks](#test-hooks)
 - [API surface](#api-surface)
 - [Styles](#styles)
 - [TypeScript](#typescript)
@@ -362,6 +363,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `isExpandable` | `(item: T, depth: number) => boolean` | every row | Which rows can be expanded. A row it rejects gets no chevron, see [Expandable rows](#expandable-rows). |
 | `rowStateProvider` | `RowStateProvider` | new `InMemoryRowStateProvider` per Grid | Store for per-row flags such as `expanded`. |
 | `filterComponents` | `Record<string, Component>` | | Your own inputs for the default filter row, keyed by `column.filter.type`, see [Custom filter components](#custom-filter-components). |
+| `rowDataQa` | `'index' \| 'key'` | `'index'` | What the row's `data-qa` is built from: `row-<position>` or `row-<rowKey>`, see [Test hooks](#test-hooks). |
 
 ### Events
 
@@ -743,6 +745,33 @@ Inside custom cell components, `useRowState()` reads and changes the same row fl
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
 - Controls you render through `component` need their own accessible name (for example `aria-label` on an icon button).
 
+## Test hooks
+
+Stable attributes for end-to-end and component tests, so a test does not depend on CSS classes or column positions:
+
+| Element | Attribute |
+|---------|-----------|
+| Grid root | `data-qa="grid"`, `data-loaded="true"` once the first load has finished, `aria-busy` |
+| Row | `data-qa="row-<n>"` (position in the rendered rows, from 0), `data-row-key`, `data-depth` |
+| Header, filter, body and footer cell | `data-column-key="<column.key>"`, or the `sort` field when the column has no `key`; absent when it has neither |
+| Sort button | `data-qa="sort-<column.sort>"` |
+| Loading row / overlay / error | `data-qa="grid-loading"`, `data-qa="grid-overlay"`, `data-qa="grid-error"` |
+| Expand chevron | `data-qa="grid-chevron"` |
+| `PagePagination` | `data-qa="grid-page-prev"`, `grid-page-next`, `grid-page-<number>` on the buttons, `grid-pagination-summary` on the summary, `grid-items-total` on the total inside it |
+
+```ts
+// Playwright
+await page.locator('.grid[data-loaded]').waitFor()
+await page.locator('[data-qa="sort-email"]').click()
+await expect(page.locator('[data-row-key="42"] [data-column-key="status"]')).toHaveText('Active')
+await page.locator('[data-qa="grid-page-next"]').click()
+```
+
+- `row-<n>` changes when the order changes. Set `row-data-qa="key"` on `Grid` (or `GridTable`) to get `data-qa="row-<rowKey>"` instead, built from `rowKey` / `rowKeyField`; a row without a key keeps its position. The default stays `'index'`.
+- `rowOptions` and `column.options` can still set their own `data-qa` or `data-column-key`; theirs win.
+- The edge buttons of `PagePagination` are natively `disabled`, without `aria-disabled`: assert `toBeDisabled()`.
+- When you render cells yourself (`#row`, `#headerCell`), `getColumnKey(column)` returns the same value the Grid uses for `data-column-key`.
+
 ## API surface
 
 Everything below is exported from `@einhasad-vue/datatable-vue`.
@@ -755,7 +784,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Row state | `InMemoryRowStateProvider`, `rowStateInjectionKey` |
 | Composables | `useFilterField`, `useRowState` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
-| Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
+| Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
 | Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:

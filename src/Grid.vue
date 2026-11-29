@@ -60,6 +60,7 @@
         :is-expandable="isExpandable"
         :row-state-provider="rowStateProvider"
         :filter-components="filterComponents"
+        :row-data-qa="rowDataQa"
         @expand="(item, ctx) => emit('expand', item, ctx)"
         @collapse="(item, ctx) => emit('collapse', item, ctx)"
       >
@@ -171,6 +172,7 @@ const props = withDefaults(defineProps<{
   rowStateProvider?: RowStateProvider
   isExpandable?: (item: T, depth: number) => boolean
   filterComponents?: FilterComponents
+  rowDataQa?: 'index' | 'key'
 }>(), {
   showLoader: true,
   loaderMode: 'replace',
@@ -179,6 +181,7 @@ const props = withDefaults(defineProps<{
   autoLoad: true,
   rowKeyField: 'id',
   childrenField: 'children',
+  rowDataQa: 'index',
 })
 
 const emit = defineEmits<{

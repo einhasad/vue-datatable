@@ -29,6 +29,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- Test hooks, all additive: `PagePagination` buttons and summary carry `data-qa` (`grid-page-prev`, `grid-page-next`, `grid-page-<number>`, `grid-pagination-summary`); header, filter, body and footer cells carry `data-column-key` (the column `key`, else its `sort` field); the sort button carries `data-qa="sort-<field>"`. `getColumnKey(column)` is exported.
+- `rowDataQa: 'index' | 'key'` prop on `Grid` and `GridTable`. `'key'` builds the row's `data-qa` from the row key (`row-42`) instead of its position. The default `'index'` keeps `row-0`, `row-1`, ...
 - `useGridState({ required: true })` and `useGridDataProvider<T>({ required: true })` return a non-optional provider and throw a descriptive error when there is none. Without the option both return `undefined` outside a Grid, as before.
 - `isExpandable: (item, depth) => boolean` prop on `Grid` and `GridTable` decides which rows can be expanded. A rejected row gets a hidden spacer instead of the chevron, counts as collapsed, and reports `RowContext.isExpandable === false`. Without the prop every row is expandable, as before.
 - `#error=""{ error, retry }"` slot on `Grid`: shown above the table in a `role="alert"` container while the last load the Grid started has failed. `retry()` reloads and never rejects. Without the slot nothing changes, `@error` is emitted as before.

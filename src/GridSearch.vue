@@ -4,6 +4,7 @@
       v-for="{ column, key } in searchCells"
       :key="key"
       class="grid-search-cell"
+      :data-column-key="getColumnKey(column)"
     >
       <component
         :is="registeredComponent(column)"
@@ -74,7 +75,7 @@ import { computed, type Component } from 'vue'
 import type { Column, FilterComponents } from './types'
 import type { StateProvider } from './state/StateProvider'
 import { firstFilterValue } from './state/stateCore'
-import { shouldShowColumn, getColumnLabel } from './utils'
+import { shouldShowColumn, getColumnLabel, getColumnKey } from './utils'
 
 const props = defineProps<{
   columns: Column<T>[]

@@ -25,6 +25,7 @@ const runtimeExports = [
   'getCellValue',
   'getColumnLabel',
   'getFooterComponent',
+  'getColumnKey',
   'getFooterContent',
   'getFooterOptions',
   'getRowOptions',

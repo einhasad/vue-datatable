@@ -10,6 +10,7 @@ import {
   getFooterContent,
   getFooterComponent,
   getFooterOptions,
+  getColumnKey,
   mergeClasses,
   normalizeStyle,
   buildAttributes
@@ -17,6 +18,14 @@ import {
 import type { Column, ComponentOptions } from '../src/types'
 
 describe('utils', () => {
+  describe('getColumnKey', () => {
+    it('returns the key, else the sort field, else undefined', () => {
+      expect(getColumnKey({ key: 'name', sort: 'full_name' })).toBe('name')
+      expect(getColumnKey({ sort: 'full_name' })).toBe('full_name')
+      expect(getColumnKey({ label: 'Actions' })).toBeUndefined()
+    })
+  })
+
   describe('getCellValue', () => {
     it('returns value from column.value function when defined', () => {
       const column = {
