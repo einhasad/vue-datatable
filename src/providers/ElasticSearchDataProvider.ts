@@ -283,8 +283,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     }
   }
 
-  async refresh(): Promise<LoadResult<T>> {
-    this.items.value = []
+  refresh(): Promise<LoadResult<T>> {
     return this.load()
   }
 

@@ -116,7 +116,7 @@ describe('ElasticsearchDataProvider', () => {
       expect(provider.isLoading()).toBe(false)
     })
 
-    it('refresh clears items and reloads', async () => {
+    it('refresh reloads', async () => {
       await provider.load()
       expect(provider.getCurrentItems()).toHaveLength(5)
       const result = await provider.refresh()

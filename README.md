@@ -266,6 +266,7 @@ The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `po
 
 - Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. The response of a superseded request still resolves to its own caller.
 - `getError()` returns the failure of the latest load or `null`, like `CallbackDataProvider`.
+- `refresh()` keeps the current rows until the response arrives, so `loader-mode="overlay"` and the `#error` slot have rows to show. A failed refresh leaves them in place.
 - The total is reactive: `getOffsetPagination()` (`totalItems`, `totalPages`) and `getTotalHits()` update when a response arrives, so a pager in `#pagination` shows after the first load.
 - `defaultSort` is the sort of a grid without one. It is written into the state provider only when that holds no sort; a sort restored from the URL or `localStorage` wins.
 

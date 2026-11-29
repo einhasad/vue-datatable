@@ -186,3 +186,54 @@ describe('ElasticSearchDataProvider: defaultSort', () => {
     expect(stateProvider.getSort()).toEqual({ field: 'timestamp', order: 'desc' })
   })
 })
+
+describe('ElasticSearchDataProvider: refresh keeps the rows', () => {
+  it('keeps the rows of the last load until the refresh has answered', async () => {
+    const reload = deferred<ElasticResponse<Doc>>()
+    const httpClient = vi.fn()
+      .mockResolvedValueOnce(esResponse([alice], 1))
+      .mockReturnValueOnce(reload.promise)
+    const provider = new ElasticSearchDataProvider<Doc>({ url: '/search', httpClient })
+    await provider.load()
+
+    const refreshed = provider.refresh()
+    expect(provider.isLoading()).toBe(true)
+    expect(provider.getCurrentItems()).toEqual([alice])
+
+    reload.resolve(esResponse([bob], 1))
+    await refreshed
+
+    expect(provider.getCurrentItems()).toEqual([bob])
+  })
+
+  it('keeps the rows when the refresh fails', async () => {
+    const httpClient = vi.fn()
+      .mockResolvedValueOnce(esResponse([alice], 1))
+      .mockRejectedValueOnce(new Error('503'))
+    const provider = new ElasticSearchDataProvider<Doc>({ url: '/search', httpClient })
+    await provider.load()
+
+    await expect(provider.refresh()).rejects.toThrow('503')
+
+    expect(provider.getCurrentItems()).toEqual([alice])
+  })
+
+  it('keeps the rows under the Grid overlay while a reload runs', async () => {
+    const reload = deferred<ElasticResponse<Doc>>()
+    const httpClient = vi.fn()
+      .mockResolvedValueOnce(esResponse([alice], 1))
+      .mockReturnValueOnce(reload.promise)
+    const provider = new ElasticSearchDataProvider<Doc>({ url: '/search', httpClient })
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns, loaderMode: 'overlay' } })
+    await flushPromises()
+
+    const refreshed = provider.refresh()
+    await flushPromises()
+
+    expect(wrapper.find('[data-qa="grid-overlay"]').classes()).toContain('grid-overlay--active')
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(1)
+
+    reload.resolve(esResponse([bob], 1))
+    await refreshed
+  })
+})
