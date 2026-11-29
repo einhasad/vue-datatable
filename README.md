@@ -173,12 +173,13 @@ type CallbackLoadFn<T> = (
   options: LoadOptions,                              // { sortField?: string; sortOrder: 'asc' | 'desc' | null; searchParams?: Record<string, string | string[]>; params?: Record<string, unknown> }
   keysetPagination: KeysetPaginationState | null,
   offsetPagination: OffsetPaginationState | null
-) => Promise<LoadResult<T>>                          // { items: T[]; pagination?: Partial<PaginationInfo> }
+) => Promise<LoadResult<T>>                          // { items: T[]; pagination?: Partial<PaginationInfo>; keyset?: KeysetPosition }
 ```
 
 - `load()` / `refresh()` pass the current sort and the non-empty filters of the state provider as `searchParams` (the reserved `page` key is left out; `searchParams` is omitted when there are no filters). A filter with several values arrives as a `string[]`, a filter with one value as a `string`. An explicit `load(options)` is passed through unchanged.
 - The returned `pagination` (`currentPage`, `pageSize`, `totalItems`, `totalPages`) updates the offset pagination state, so the pager renders. This requires `offsetPaginationFn` in the config.
-- Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state is changed only through `setKeysetPagination()`.
+- The returned `keyset` (`{ cursor, hasNextPage }`) updates the keyset pagination state, so the next load receives that cursor. This requires `keysetPaginationFn` in the config; the function is not called for it.
+- Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state changes through a returned `keyset` or `setKeysetPagination()`.
 - Optional `sortFn(sort)` is called on sort changes. Optional `stateProvider` holds filters and sort (default: `new InMemoryStateProvider()`).
 - Only the latest `load()` updates items, pagination, the error and the loading flag. Responses to superseded requests still resolve to their own caller.
 - `getError()` returns the failure of the latest load, or `null`. It is reactive, stays while the next load runs and becomes `null` when a load succeeds. The promise of `load()` / `refresh()` still rejects. The Grid shows it in the [`#error` slot](#load-errors).
@@ -276,7 +277,7 @@ Implement every method of `DataProvider<T>`: `load`, `refresh` (it may honour th
 
 ## Cursor (keyset) pagination
 
-Keyset pagination uses the last loaded item as a cursor. With `CallbackDataProvider`, enable it with `keysetPaginationFn`, read the cursor in `loadFn` and store the next one with `setKeysetPagination()`. The `#pagination` slot of the Grid gives you what a "load more" control needs:
+Keyset pagination uses the last loaded item as a cursor. With `CallbackDataProvider`, enable it with `keysetPaginationFn`, read the cursor in `loadFn` and return the next one as `keyset: { cursor, hasNextPage }`. The provider stores it as its keyset state, for the latest load only, so a late response of a superseded request cannot overwrite the cursor. The `#pagination` slot of the Grid gives you what a "load more" control needs:
 
 ```vue
 <template>
@@ -306,12 +307,13 @@ const provider = new CallbackDataProvider<Product>({
     const fetched = await fetchAfter(lastId, pageSize + 1)
     const page = fetched.slice(0, pageSize)
     loaded = lastId === null ? page : [...loaded, ...page]
-    provider.setKeysetPagination({
-      cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
-      pageSize,
-      hasNextPage: fetched.length > pageSize
-    })
-    return { items: loaded }
+    return {
+      items: loaded,
+      keyset: {
+        cursor: page.length > 0 ? [page[page.length - 1].id] : keyset?.cursor ?? null,
+        hasNextPage: fetched.length > pageSize
+      }
+    }
   },
   keysetPaginationFn: () => {}
 })
@@ -948,7 +950,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

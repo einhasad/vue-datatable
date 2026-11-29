@@ -8,6 +8,7 @@ import type {
   PaginationInfo,
   SortState,
   KeysetPaginationState,
+  KeysetPosition,
   OffsetPaginationState
 } from '../types'
 import type { StateProvider } from '../state/StateProvider'
@@ -33,7 +34,8 @@ export interface CallbackDataProviderConfig<T = unknown, R = LoadResult<T>> exte
   /**
    * Required: loads data. Receives the current sort (`sortField`/`sortOrder`), the non-empty
    * filters of the state provider (`searchParams`), the base `params` and the current pagination states.
-   * A returned `pagination` updates the offset pagination state (when enabled).
+   * A returned `pagination` updates the offset pagination state and a returned `keyset`
+   * the keyset pagination state (when enabled).
    */
   loadFn: CallbackLoadFn<T, R>
   /**
@@ -135,6 +137,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
       if (requestId === this.latestRequestId) {
         this.items.value = result.items
         this.applyReturnedPagination(result.pagination, result.items.length)
+        this.applyReturnedKeyset(result.keyset, result.items.length)
         this.lastError.value = null
       }
       return result
@@ -246,6 +249,15 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
       options.params = { ...this.params }
     }
     return options
+  }
+
+  private applyReturnedKeyset(keyset: KeysetPosition | undefined, itemCount: number): void {
+    if (!keyset || !this.config.keysetPaginationFn) return
+    this.keysetState.value = {
+      cursor: keyset.cursor,
+      pageSize: this.keysetState.value?.pageSize ?? itemCount,
+      hasNextPage: keyset.hasNextPage
+    }
   }
 
   private applyReturnedPagination(pagination: Partial<PaginationInfo> | undefined, itemCount: number): void {

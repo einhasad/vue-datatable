@@ -76,6 +76,16 @@ export interface LoadOptions {
 export interface LoadResult<T = unknown> {
   items: T[]
   pagination?: Partial<PaginationInfo>
+  /** Where the next keyset page starts. `CallbackDataProvider` stores it as its keyset state. */
+  keyset?: KeysetPosition
+}
+
+/**
+ * Position after a loaded keyset page: the cursor of the next page and whether there is one.
+ */
+export interface KeysetPosition {
+  cursor: unknown[] | null
+  hasNextPage: boolean
 }
 
 /**

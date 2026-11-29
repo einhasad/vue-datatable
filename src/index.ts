@@ -95,6 +95,7 @@ export type {
   RowOptions,
   PaginationInfo,
   KeysetPaginationState,
+  KeysetPosition,
   OffsetPaginationState,
   RowKey,
   RowStateProvider,
