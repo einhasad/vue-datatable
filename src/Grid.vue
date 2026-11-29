@@ -2,7 +2,8 @@
   <div
     class="grid"
     data-qa="grid"
-    :aria-busy="loading"
+    :data-loaded="loadedOnce ? 'true' : undefined"
+    :aria-busy="loading || !loadedOnce"
   >
     <slot
       name="toolbar"
@@ -19,6 +20,7 @@
       name="table"
       :items="items"
       :loading="loading"
+      :loaded="loadedOnce"
       :columns="columns"
       :row-options="rowOptions"
       :on-row-click="props.onRowClick"
@@ -30,6 +32,7 @@
         :items="items"
         :state-provider="stateProvider"
         :loading="loading"
+        :loaded="loadedOnce"
         :show-loader="showLoader"
         :show-footer="showFooter"
         :empty-text="emptyText"
@@ -187,7 +190,7 @@ const resolveChildren = computed<(item: T) => T[] | undefined>(() => {
 defineSlots<{
   toolbar?: (props: { loading: boolean }) => void
   search?: (props: { provider: DataProvider<T>, loading: boolean }) => void
-  table?: (props: { items: T[], loading: boolean, columns: Column<T>[], rowOptions: ((model: T) => RowOptions) | undefined, onRowClick: ((model: T) => void) | undefined, onSort: (field: string, order: SortOrder) => void, sortState: SortState | null }) => void
+  table?: (props: { items: T[], loading: boolean, loaded: boolean, columns: Column<T>[], rowOptions: ((model: T) => RowOptions) | undefined, onRowClick: ((model: T) => void) | undefined, onSort: (field: string, order: SortOrder) => void, sortState: SortState | null }) => void
   searchRow?: (props: { columns: Column<T>[], stateProvider: StateProvider | undefined }) => void
   headerCell?: (props: { column: Column<T>, colIndex: number, sortState: SortState | null, onSort: (field: string, order: SortOrder) => void }) => void
   row?: (props: { items: T[] }) => void
@@ -204,7 +207,7 @@ const stateProvider = computed<StateProvider | undefined>(() => {
 provideGridDataProvider(props.dataProvider)
 provideGridState(stateProvider.value)
 
-const { items, loading, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
+const { items, loading, loadedOnce, sortState, paginationState, handleSort, handleSetPage } = useGridState<T>({
   dataProvider: props.dataProvider,
   stateProvider,
   autoLoad: props.autoLoad,

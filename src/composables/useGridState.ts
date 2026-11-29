@@ -1,4 +1,4 @@
-import { ref, computed, watch, onMounted, type ComputedRef } from 'vue'
+import { ref, computed, watch, onMounted, type ComputedRef, type Ref } from 'vue'
 import type {
   DataProvider,
   LoadResult,
@@ -22,6 +22,7 @@ interface UseGridStateOptions<T> {
 interface UseGridStateReturn<T> {
   items: ComputedRef<T[]>
   loading: ComputedRef<boolean>
+  loadedOnce: Ref<boolean>
   sortState: ComputedRef<SortState | null>
   paginationState: ComputedRef<PaginationInfo | null>
   handleSort: (field: string, order: SortOrder) => void
@@ -52,6 +53,11 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
   const items = computed(() => dataProvider.getCurrentItems())
   const loading = computed(() => dataProvider.isLoading())
 
+  const loadedOnce = ref(!options.autoLoad && !dataProvider.isLoading())
+  watch(loading, (isLoading, wasLoading) => {
+    if (wasLoading && !isLoading) loadedOnce.value = true
+  }, { flush: 'sync' })
+
   const sortVersion = ref(0)
   const sortState = computed<SortState | null>(() => {
     void sortVersion.value
@@ -81,6 +87,8 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     } catch (error) {
       emit('error', error as Error)
       throw error
+    } finally {
+      if (!dataProvider.isLoading()) loadedOnce.value = true
     }
   }
 
@@ -146,5 +154,5 @@ export function useGridState<T>(options: UseGridStateOptions<T>): UseGridStateRe
     }
   )
 
-  return { items, loading, sortState, paginationState, handleSort, handleSetPage, refresh }
+  return { items, loading, loadedOnce, sortState, paginationState, handleSort, handleSetPage, refresh }
 }

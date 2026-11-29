@@ -351,7 +351,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `onRowClick` | `(model: T) => void` | | Row click handler. Rows become focusable (`tabindex="0"`) and activate on Enter/Space. |
 | `showLoader` | `boolean` | `true` | Show the loading row while the provider loads. |
 | `showFooter` | `boolean` | `true` | Show the column footer row (`<tfoot>`) built from `column.footer` / `column.footerComponent`. It renders only when at least one visible column has one of them, and not while the loader shows. |
-| `emptyText` | `string` | `'No results found'` | Text of the empty state (override the whole thing with `#empty`). |
+| `emptyText` | `string` | `'No results found'` | Text of the empty state (override the whole thing with `#empty`). The empty state shows only after the first load has finished, see [Loading states](#loading-states). |
 | `autoLoad` | `boolean` | `true` | Call `dataProvider.refresh()` on mount. |
 | `rowKeyField` | `string` | `'id'` | Item field used as the row `:key`, and as the row-state key when `rowKey` is not set. |
 | `rowKey` | `(item: T) => RowKey \| undefined` | | Row identity for expansion and other row state. Falls back to `item[rowKeyField]`. |
@@ -374,7 +374,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 |------|-------|--------------|
 | `#toolbar` | `{ loading: boolean }` | Rendered first, above `#search` and the table. Grid provides its data and state provider, so `<ResetButton>` and `useGridState()` work inside it. |
 | `#search` | `{ provider: DataProvider<T>, loading: boolean }` | Global search area above the table. |
-| `#table` | `{ items, loading, columns, rowOptions, onRowClick, onSort, sortState }` | Replace the entire table renderer. |
+| `#table` | `{ items, loading, loaded, columns, rowOptions, onRowClick, onSort, sortState }` | Replace the entire table renderer. |
 | `#searchRow` | `{ columns, stateProvider }` | Replace the per-column filter row. |
 | `#headerCell` | `{ column, colIndex, sortState, onSort }` | Replace the content of each header cell. |
 | `#row` | `{ items }` | Replace the row-rendering loop. |
@@ -384,6 +384,16 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `#pagination` | `{ pagination: PaginationInfo, setPage: (page: number) => Promise<void> }` | Pager. Rendered only when the provider has offset pagination. |
 
 Changing sort or filters (from the grid, the state provider or the URL) goes back to page 1 and reloads once.
+
+### Loading states
+
+The Grid tracks whether its first load has finished ("loaded once"):
+
+- Until then the empty state (`emptyText` / `#empty`) is not rendered, so "No results found" never flashes before the data arrives.
+- The root element gets `data-loaded="true"` once the first load has finished, with a result or with an error, and keeps it during later reloads. Tests can wait for `.grid[data-loaded]`.
+- `aria-busy` on the root is `true` while the provider loads and before the first load has finished.
+- With `autoLoad: false` the Grid waits for a load that is already running when it mounts; when the provider is idle it counts as loaded and shows what the provider has.
+- `#table` receives `loaded`; pass it to `GridTable` as `:loaded` when you render the default table yourself.
 
 ## Columns
 
@@ -625,6 +635,7 @@ Inside custom cell components, `useRowState()` reads and changes the same row fl
 - Filter inputs and selects are named `Filter by {column label}`. Components you register in `filterComponents` name their own controls.
 - Rows with `onRowClick` and cells with `action` are focusable and activate on Enter/Space.
 - The loader, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
+- The grid root carries `aria-busy="true"` while it loads and before its first load has finished.
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
 - Controls you render through `component` need their own accessible name (for example `aria-label` on an icon button).
 
@@ -645,7 +656,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 
 Building blocks for custom layouts:
 
-- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). Use it inside the `#table` slot to keep the default rendering.
+- `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `loaded`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). `loaded` defaults to `true`; while it is `false` the empty state is not rendered. Use it inside the `#table` slot to keep the default rendering.
 - `GridColumnHeader` renders one header (`column`, `items?`, `sortState?`, `nextSortOrder?`; emits `sort` with a `SortState`).
 - `GridSearch` is the default filter row (`columns`, `stateProvider`, `filterComponents?`; emits `filterChange`). Its cells are keyed by filter name, so hiding or showing a column never hands a cell to another filter.
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).

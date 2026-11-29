@@ -12,6 +12,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `buildAttributes` stores a `__proto__` key as an own attribute instead of replacing the result object's prototype.
 
 ### Changed
+- The empty state (`emptyText` / `#empty`) is rendered only after the first load has finished; before, "No results found" showed until the first response arrived (always with `showLoader: false`, for one frame otherwise). With `autoLoad: false` and an idle provider nothing changes. Remove your own "initial load done" guard around `#empty`.
+- `aria-busy` on the grid root is also `true` before the first load has finished, not only while the provider loads.
 - **Breaking: filter values are `string | string[]`** (exported as `FilterValue`). `StateProvider.getFilter()`, `getValue()`, `getAllFilters()`, `getAllValues()` and `state.filters` return `string | string[]`, the setters accept it, and `LoadOptions.searchParams` (the first argument of `CallbackDataProvider`'s `loadFn`) is `Record<string, string | string[]>`. What to do:
   - Code that reads a filter as a string must narrow it: `const first = Array.isArray(value) ? value[0] : value`. A `loadFn` that spreads `searchParams` into `URLSearchParams` must append array entries one by one (see the README example).
   - A custom `StateProvider` must store an array as given and return it whole. It still compiles with string-typed methods, but multi-value inputs lose values until it is updated.
@@ -23,6 +25,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `GridSearch` keys its cells by filter name instead of column position, so hiding or showing a column no longer reuses a filter cell for another filter.
 
 ### Added
+- The grid root carries `data-loaded="true"` once the first load has finished (with a result or an error), as a hook for tests and styles. `#table` receives `loaded`, and `GridTable` has a `loaded` prop (default `true`).
 - `filterComponents: Record<string, Component>` prop on `Grid`, `GridTable` and `GridSearch` registers your own input per `column.filter.type` for the default filter row. The component receives `filter` and `stateProvider` (type `FilterComponentProps`); a registered `text` or `select` replaces the built-in input. Types `FilterComponents` and `FilterComponentProps` are exported.
 - Multi-value filters: `InMemoryStateProvider`, `QueryParamsStateProvider` (repeated query param), `HashStateProvider` (repeated hash pair) and `LocalStorageStateProvider` (JSON array) store, persist and restore `string[]` filter values. `ArrayDataProvider` matches such a filter when any of its values matches. The built-in text and select filter inputs show the first value.
 - `useFilterField({ multiple: true })` works on `string[]` values (`currentValue`, `localValue`, `setFilter`, `defaultValue`); types `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn` and `FilterValue` are exported.

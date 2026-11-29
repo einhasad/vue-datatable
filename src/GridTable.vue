@@ -127,7 +127,7 @@
           </slot>
 
           <tr
-            v-if="items.length === 0"
+            v-if="items.length === 0 && loaded"
             class="grid-empty-row"
           >
             <td
@@ -189,6 +189,7 @@ const props = withDefaults(defineProps<{
   items: T[]
   stateProvider?: StateProvider
   loading?: boolean
+  loaded?: boolean
   showLoader?: boolean
   showFooter?: boolean
   emptyText?: string
@@ -203,6 +204,7 @@ const props = withDefaults(defineProps<{
   filterComponents?: FilterComponents
 }>(), {
   loading: false,
+  loaded: true,
   showLoader: true,
   showFooter: true,
   emptyText: 'No results found',

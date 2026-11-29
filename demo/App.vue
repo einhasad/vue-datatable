@@ -358,7 +358,7 @@
                 <td><code>emptyText</code></td>
                 <td><code>string</code></td>
                 <td><code>'No results found'</code></td>
-                <td>Default empty-state text. Override the whole UI with the <code>#empty</code> slot.</td>
+                <td>Default empty-state text. Override the whole UI with the <code>#empty</code> slot. It shows only after the first load has finished; the grid root then carries <code>data-loaded="true"</code>.</td>
               </tr>
               <tr>
                 <td><code>autoLoad</code></td>
@@ -430,7 +430,7 @@
               </tr>
               <tr>
                 <td><code>#table</code></td>
-                <td><code>{ items, loading, columns, rowOptions, onRowClick, onSort, sortState }</code></td>
+                <td><code>{ items, loading, loaded, columns, rowOptions, onRowClick, onSort, sortState }</code></td>
                 <td>Replace the entire table renderer. Use this when you want to swap to <code>&lt;a-table&gt;</code>, <code>&lt;el-table&gt;</code>, or your own markup.</td>
               </tr>
               <tr>
@@ -451,7 +451,7 @@
               <tr>
                 <td><code>#empty</code></td>
                 <td>—</td>
-                <td>Empty-state UI when there are no items.</td>
+                <td>Empty-state UI when there are no items. Not rendered before the first load has finished.</td>
               </tr>
               <tr>
                 <td><code>#loader</code></td>
