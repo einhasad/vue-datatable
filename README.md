@@ -1125,9 +1125,56 @@ await page.locator('[data-qa="grid-page-next"]').click()
 - The edge buttons of `PagePagination` are natively `disabled`, without `aria-disabled`: assert `toBeDisabled()`.
 - When you render cells yourself (`#row`, `#headerCell`), `getColumnKey(column)` returns the same value the Grid uses for `data-column-key`.
 
+### Test helpers
+
+`@einhasad-vue/datatable-vue/testing` holds helpers for unit tests of your own grids. They need a DOM (jsdom, happy-dom or a browser) and no particular test runner, and they are not part of the main bundle.
+
+```ts
+import { expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { QueryParamsStateProvider } from '@einhasad-vue/datatable-vue'
+import {
+  createMockRouter,
+  installIntersectionObserverMock,
+  triggerIntersection,
+  waitForGridLoaded
+} from '@einhasad-vue/datatable-vue/testing'
+import OrdersPage from './OrdersPage.vue'
+
+it('keeps the status filter in the URL and loads more on scroll', async () => {
+  const restoreIntersectionObserver = installIntersectionObserverMock()
+  const router = createMockRouter({ 'search-status': 'open' })
+  const stateProvider = new QueryParamsStateProvider({ router })
+  const wrapper = mount(OrdersPage, { props: { stateProvider }, attachTo: document.body })
+  await waitForGridLoaded(wrapper.element)
+
+  stateProvider.setFilter('status', 'closed')
+  await waitForGridLoaded(wrapper.element)
+  expect(router.currentRoute.value.query['search-status']).toBe('closed')
+
+  const rowsBefore = wrapper.findAll('tbody tr').length
+  triggerIntersection(wrapper.element)
+  await flushPromises()
+  expect(wrapper.findAll('tbody tr').length).toBeGreaterThan(rowsBefore)
+
+  wrapper.unmount()
+  restoreIntersectionObserver()
+})
+```
+
+| Helper | What it does |
+|--------|--------------|
+| `createMockRouter(initialQuery?, initialHash?)` | A `RouterLike` for `QueryParamsStateProvider` and `HashStateProvider`. `replace()` applies the location to `currentRoute` at once and adds it to `router.replaced`. Assign `router.currentRoute.value` to act as a navigation from outside, such as the browser's back button. Wrap `router.replace` with your runner's spy when you need call assertions. |
+| `installIntersectionObserverMock()` | Replaces the global `IntersectionObserver` with one that only `triggerIntersection()` drives. Call it before you mount; the function it returns puts the previous one back. |
+| `triggerIntersection(target, isIntersecting = true)` | Tells the observers of `target`, and of every observed element inside it, that it entered or left the viewport. `triggerIntersection(wrapper.element)` brings the sentinel of a `ScrollPagination` into view. Returns how many observed elements were notified. |
+| `resetIntersectionObservers()` | Forgets the observers created so far, for example in `afterEach`. |
+| `waitForGridLoaded(root = document, { timeout = 1000 })` | Resolves when every Grid in `root` has finished a load and is not loading: `data-loaded="true"` without `aria-busy="true"`. It waits one Vue tick first, so a load that a filter or sort change has just started counts. A load that failed counts as finished. Rejects with an error when that has not happened after `timeout` milliseconds, or when `root` holds no Grid by then. |
+
+`waitForGridLoaded()` watches the DOM with a `MutationObserver` and uses a timer for the timeout: with fake timers the timeout does not fire until you advance them. The Grid is not busy while `useInfiniteScroll` appends a page, so after `triggerIntersection()` wait for the rows (`flushPromises()`), not for the Grid. In a browser test wait for the same marker: `page.locator('.grid[data-loaded="true"][aria-busy="false"]')`.
+
 ## API surface
 
-Everything below is exported from `@einhasad-vue/datatable-vue`.
+Everything below is exported from `@einhasad-vue/datatable-vue`. The [test helpers](#test-helpers) (`createMockRouter`, `installIntersectionObserverMock`, `triggerIntersection`, `resetIntersectionObservers`, `waitForGridLoaded` and the types `MockRouter`, `WaitForGridLoadedOptions`) come from `@einhasad-vue/datatable-vue/testing`.
 
 | Group | Exports |
 |-------|---------|

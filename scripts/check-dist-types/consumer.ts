@@ -5,6 +5,7 @@ import {
   ElasticSearchDataProvider,
   InMemoryStateProvider,
   PagePagination,
+  QueryParamsStateProvider,
   toQueryParams,
   useFilterField,
   useGridDataProvider,
@@ -17,6 +18,14 @@ import {
   type FilterValue,
   type StateProvider
 } from '@einhasad-vue/datatable-vue'
+import {
+  createMockRouter,
+  installIntersectionObserverMock,
+  resetIntersectionObservers,
+  triggerIntersection,
+  waitForGridLoaded,
+  type MockRouter
+} from '@einhasad-vue/datatable-vue/testing'
 
 interface Repo {
   id: number
@@ -185,3 +194,20 @@ export const compositePageChanges: Promise<void>[] = [
 ]
 
 export const ownerBuckets: unknown[] = compositeProvider.getAggregation<{ buckets: unknown[] }>('by_owner')?.buckets ?? []
+
+const mockRouter: MockRouter = createMockRouter({ 'search-status': 'open' }, '#grid')
+
+export const routedState: StateProvider = new QueryParamsStateProvider({ router: mockRouter })
+
+export const replacedLocations: number = mockRouter.replaced.length
+
+export const restoreIntersectionObserver: () => void = installIntersectionObserverMock()
+
+export const notifiedElements: number = triggerIntersection(document.body, false)
+
+resetIntersectionObservers()
+
+export const gridLoaded: Promise<void> = waitForGridLoaded(document, { timeout: 50 })
+
+// @ts-expect-error the timeout is a number of milliseconds
+export const gridLoadedWithTextTimeout: Promise<void> = waitForGridLoaded(document, { timeout: 'soon' })

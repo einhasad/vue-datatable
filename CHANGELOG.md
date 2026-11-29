@@ -39,6 +39,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - `params` in the config, `setParams(params)` and `getParams()` hold base params that are not filters. `loadFn` receives them as `options.params` (new optional field of `LoadOptions`).
   - `dedupe: 'tick' | 'in-flight'` shares one `loadFn` call between identical loads of the same tick, or for as long as the first is pending. Off by default.
   - Types `CallbackResponseAdapter` and `CallbackDedupe` are exported.
+- New entry `@einhasad-vue/datatable-vue/testing` with helpers for unit tests of your grids: `createMockRouter()` (a `RouterLike` whose `replace()` applies at once and is recorded in `router.replaced`), `installIntersectionObserverMock()` / `triggerIntersection()` / `resetIntersectionObservers()` (drive a `ScrollPagination` sentinel), and `waitForGridLoaded(root?, { timeout? })`. It depends on `vue` only, needs no test runner and is not part of the main bundle.
 - `ElasticSearchDataProvider` pages `composite` aggregations with a cursor:
   - `compositeCursors: string[]` in the config lists the aggregations. The cursor of each is kept in the state provider as JSON under `after-<aggregation>` (in the URL with `QueryParamsStateProvider`) and sent as `composite.after`.
   - `getCompositePagination(name?)` returns `{ after, next, hasNextPage, hasPreviousPage }` and is reactive. `nextCompositePage(name?)` and `firstCompositePage(name?)` change the page and never reject.
