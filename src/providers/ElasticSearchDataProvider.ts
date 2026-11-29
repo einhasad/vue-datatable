@@ -11,6 +11,7 @@ import type {
 import type { StateProvider } from '../state/StateProvider'
 import { QueryParamsStateProvider } from '../state/QueryParamsStateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
+import { toError } from './loadError'
 
 /**
  * HTTP client function type for Elasticsearch requests
@@ -87,7 +88,7 @@ export interface ElasticsearchDataProviderConfig {
 /**
  * Project-agnostic Elasticsearch DataProvider.
  *
- * Only the most recent load() updates items, total, aggregations and the loading flag;
+ * Only the most recent load() updates items, total, aggregations, the error and the loading flag;
  * responses of superseded requests are returned to their caller but otherwise ignored.
  */
 export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
@@ -109,6 +110,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private from = 0
   private readonly totalHits = ref(0)
   private latestRequestId = 0
+  private readonly lastError = shallowRef<Error | null>(null)
   private lastAggregations: Record<string, unknown> | undefined
   private keysetPaginationState: KeysetPaginationState | null = null
   // Reactive so consumers (e.g. useGridState) observe pagination updates.
@@ -267,9 +269,13 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
         if (response.aggregations) {
           this.lastAggregations = response.aggregations
         }
+        this.lastError.value = null
       }
 
       return { items }
+    } catch (reason) {
+      if (requestId === this.latestRequestId) this.lastError.value = toError(reason)
+      throw reason
     } finally {
       if (requestId === this.latestRequestId) {
         this.loading.value = false
@@ -294,6 +300,10 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
   isLoading(): boolean {
     return this.loading.value
+  }
+
+  getError(): Error | null {
+    return this.lastError.value
   }
 
   getCurrentItems(): T[] {

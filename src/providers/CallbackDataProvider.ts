@@ -1,4 +1,4 @@
-import { nextTick, ref, type Ref } from 'vue'
+import { nextTick, ref, shallowRef, type Ref } from 'vue'
 import type {
   DataProvider,
   DataProviderConfig,
@@ -12,6 +12,7 @@ import type {
 import type { StateProvider } from '../state/StateProvider'
 import { InMemoryStateProvider } from '../state/InMemoryStateProvider'
 import { activeFilters } from '../state/toQueryParams'
+import { toError } from './loadError'
 
 export type CallbackLoadFn<T, R = LoadResult<T>> = (
   options: LoadOptions,
@@ -70,7 +71,7 @@ export interface CallbackDataProviderConfig<T = unknown, R = LoadResult<T>> exte
  * - No `keysetPaginationFn` in config → setKeysetPagination() / getKeysetPagination() throw
  * - No `offsetPaginationFn` in config → setOffsetPagination() / getOffsetPagination() throw
  *
- * Only the most recent load() updates items, pagination and the loading flag;
+ * Only the most recent load() updates items, pagination, the error and the loading flag;
  * responses of superseded requests are returned to their caller but otherwise ignored.
  */
 export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements DataProvider<T> {
@@ -79,6 +80,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
   private params: Record<string, unknown>
   private loading = ref(false)
   private items = ref<T[]>([])
+  private readonly lastError = shallowRef<Error | null>(null)
   private sortState: SortState | null = null
   private keysetState: KeysetPaginationState | null = null
   private offsetState: Ref<OffsetPaginationState | null> = ref(null)
@@ -122,8 +124,12 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
       if (requestId === this.latestRequestId) {
         this.items.value = result.items
         this.applyReturnedPagination(result.pagination, result.items.length)
+        this.lastError.value = null
       }
       return result
+    } catch (reason) {
+      if (requestId === this.latestRequestId) this.lastError.value = toError(reason)
+      throw reason
     } finally {
       if (requestId === this.latestRequestId) {
         this.loading.value = false
@@ -158,6 +164,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
 
   isLoading(): boolean { return this.loading.value }
   getCurrentItems(): T[] { return this.items.value as T[] }
+  getError(): Error | null { return this.lastError.value }
 
   setSort(sort: SortState): void {
     this.sortState = sort

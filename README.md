@@ -180,7 +180,8 @@ type CallbackLoadFn<T> = (
 - The returned `pagination` (`currentPage`, `pageSize`, `totalItems`, `totalPages`) updates the offset pagination state, so the pager renders. This requires `offsetPaginationFn` in the config.
 - Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state is changed only through `setKeysetPagination()`.
 - Optional `sortFn(sort)` is called on sort changes. Optional `stateProvider` holds filters and sort (default: `new InMemoryStateProvider()`).
-- Only the latest `load()` updates items, pagination and the loading flag. Responses to superseded requests still resolve to their own caller.
+- Only the latest `load()` updates items, pagination, the error and the loading flag. Responses to superseded requests still resolve to their own caller.
+- `getError()` returns the failure of the latest load, or `null`. It is reactive, stays while the next load runs and becomes `null` when a load succeeds. The promise of `load()` / `refresh()` still rejects. The Grid shows it in the [`#error` slot](#load-errors).
 
 #### REST envelope, base params and dedupe
 
@@ -263,13 +264,14 @@ provider.setElasticQuery(ElasticSearchDataProvider.buildMatchQuery('title', 'lam
 
 The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `post_filter`, `aggs`, `_source`, `track_total_hits`) to `url` with `fetch`. Pass `httpClient: (url, body) => Promise<unknown>` to use your own client and `responseAdapter` (an `ElasticResponseAdapter`) when your backend wraps the Elasticsearch response. It does not turn state-provider filters into a query: build the query yourself with `setElasticQuery()` / `setPostFilter()` and the static helpers (`buildMatchQuery`, `buildMultiMatchQuery`, `buildTermQuery`, `buildTermsAggregation`, `buildDateHistogramAggregation`). Other methods: `setFrom()`, `getTotalHits()`, `setAggregations()`, `getAggregations()`, `getRequestBody()`. Passing `router` without `stateProvider` creates a `QueryParamsStateProvider` with prefix `search`.
 
-- Only the latest `load()` updates rows, total, aggregations and the loading flag. The response of a superseded request still resolves to its own caller.
+- Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. The response of a superseded request still resolves to its own caller.
+- `getError()` returns the failure of the latest load or `null`, like `CallbackDataProvider`.
 - The total is reactive: `getOffsetPagination()` (`totalItems`, `totalPages`) and `getTotalHits()` update when a response arrives, so a pager in `#pagination` shows after the first load.
 - `defaultSort` is the sort of a grid without one. It is written into the state provider only when that holds no sort; a sort restored from the URL or `localStorage` wins.
 
 ### Custom providers
 
-Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
+Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). `ArrayDataProvider` has none because its loads cannot fail. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
 
 ## Cursor (keyset) pagination
 
@@ -545,7 +547,7 @@ const columns: Column<User>[] = [{ key: 'name', label: 'Name' }]
 ```
 
 - The slot renders inside `<div class="grid-error" role="alert" data-qa="grid-error">` above the table, so a screen reader announces it. Without the slot the Grid renders nothing for an error.
-- `error` is the failure of the last load the Grid started (mount, sort, page, filter or state change, `retry`). A value that is not an `Error` is wrapped in one. When the provider implements the optional `getError()`, the slot shows that instead, which also covers loads you start yourself.
+- `error` is the failure of the provider's latest load. `CallbackDataProvider` and `ElasticSearchDataProvider` report it through `getError()`, also for a load you start yourself with `provider.refresh()`. For a custom provider without `getError()` it is the failure of the last load the Grid started (mount, sort, page, filter or state change, `retry`). A value that is not an `Error` is wrapped in one.
 - `retry()` reloads through the Grid. Its promise never rejects, so it is safe as a click handler; a failed retry emits `@error` again and replaces `error`.
 - The error stays on screen while a retry runs and goes away when a load finishes without failing. The failure of a load that a newer load has replaced is ignored.
 - Rows of the last successful load stay in the table under the error. While the error shows, the empty state is not rendered.

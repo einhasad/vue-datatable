@@ -10,6 +10,7 @@ import type {
 } from '../types'
 import type { StateProvider } from '../state/StateProvider'
 import { firstFilterValue } from '../state/stateCore'
+import { toError } from '../providers/loadError'
 
 const PAGE_STATE_KEY = 'page'
 
@@ -50,10 +51,6 @@ function toPaginationInfo(offset: OffsetPaginationState): PaginationInfo {
 
 function sortKey(sort: SortState | null | undefined): string {
   return sort?.order ? `${sort.field}:${sort.order}` : ''
-}
-
-function toError(reason: unknown): Error {
-  return reason instanceof Error ? reason : new Error(String(reason))
 }
 
 function toPageNumber(stored: string): number | null {

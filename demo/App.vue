@@ -1033,7 +1033,9 @@ await dataProvider.refresh()</code></pre>
         <p>
           A failed load emits <code>@error</code>; the <code>#error</code> slot renders it in the grid, with the
           <code>error</code> and a <code>retry</code> function. Tick "Server is down" and sort a column: the error
-          appears above the rows the grid already has. Untick it and press "Try again".
+          appears above the rows the grid already has. Untick it and press "Try again". The error comes from the
+          provider: <code>CallbackDataProvider</code> and <code>ElasticSearchDataProvider</code> keep the failure of
+          their latest load in <code>getError()</code>, also for a <code>provider.refresh()</code> you call yourself.
         </p>
         <ExampleFrame
           file="ErrorStateExample.vue"
