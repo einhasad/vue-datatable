@@ -247,7 +247,7 @@ toQueryParams(stateProvider, { sortFormat: (sort) => ({ orderBy: `${sort.field}:
 ```
 
 - Empty filters and the reserved `page` key are never included; take the page from the pagination state (`offset.page` in `loadFn`).
-- `exclude` lists filter names to leave out; `'sort'` also leaves out the sort.
+- `exclude` lists filter names to leave out; `'sort'` also leaves out the sort. Every other value of the state provider counts as a filter, so name what must not be sent, for example the page cursor of a composite aggregation: `exclude: ['after-by_part']`.
 - `sortFormat`: `'signed'` (default) writes `sort=-name` for descending and `sort=name` for ascending, `'field-order'` writes `sort=name` and `order=desc`, a function receives `{ field, order }` and returns the params to merge. The sort params win over a filter of the same name.
 - A multi-value filter stays a `string[]`; the returned arrays are copies.
 
@@ -335,6 +335,7 @@ const columns: Column<PartTotal>[] = [
 ```
 
 - **The cursor lives in the state provider**, as JSON under the key `after-<aggregation>`, so with `QueryParamsStateProvider` it is in the URL (`search-after-by_part=...`) and a reload or a shared link opens the same page. The provider adds it to the request as `composite.after`; the aggregation config you pass stays as it is, and an `after` you put there is not sent.
+- **The cursor is a state value, like a filter.** `stateProvider.getAllFilters()` returns it and `toQueryParams(stateProvider)` includes it; pass `exclude: ['after-by_part']` for an export or a link that must not carry the page. `ResetButton` reports `hasActiveFilters` while a cursor is set, and its reset (like `stateProvider.clear()`) drops the cursor and opens the first page. The clause builders are never called for it.
 - `getCompositePagination(name?)` returns `{ after, next, hasNextPage, hasPreviousPage }` for an aggregation of `compositeCursors` (the first one when you pass no name), else `null`. `after` is the cursor of the requested page, `next` the `after_key` of the last response. `hasNextPage` is true when that response has an `after_key` and as many buckets as `composite.size`. It is reactive.
 - `nextCompositePage(name?)` stores `next` as the cursor and loads. It does nothing while a load runs and on the last page. `firstCompositePage(name?)` drops the cursor and loads the first page. Both return a promise that never rejects: a failure is in `getError()` and in the Grid's `#error` slot. A composite aggregation cannot page backwards, so there is no "previous".
 - **A filter or sort change starts from the first page.** When a load finds other filters or another sort in the state provider than the load before it, with the same cursor, it drops the cursor. The `page` key does not count. Two cases keep the cursor: loads before the first response arrived (filters that set their defaults next to a cursor from the URL), and a cursor that changed together with the filters (the state provider followed the URL).

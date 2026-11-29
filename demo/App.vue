@@ -731,8 +731,9 @@ await dataProvider.refresh()</code></pre>
           they also filter aggregations. The rows are the buckets of a <code>composite</code> aggregation:
           <code>compositeCursors</code> keeps its cursor in the state provider (see the URL after
           <strong>Next</strong>), <code>nextCompositePage()</code> and <code>firstCompositePage()</code> move through
-          the pages, and a filter change starts from the first page again. Open <em>Request body</em> to see what
-          is sent.
+          the pages, and a filter change starts from the first page again. The cursor is a state value like a
+          filter, so leave it out of an export link with <code>toQueryParams(stateProvider, { exclude })</code>.
+          Open <em>Request body</em> to see what is sent.
         </p>
         <ExampleFrame
           file="ElasticsearchExample.vue"

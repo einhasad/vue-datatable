@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { computed, nextTick } from 'vue'
+import { computed, h, nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import {
   ElasticSearchDataProvider,
@@ -9,7 +9,7 @@ import {
 } from '../src/providers/ElasticSearchDataProvider'
 import { InMemoryStateProvider } from '../src/state/InMemoryStateProvider'
 import { QueryParamsStateProvider } from '../src/state/QueryParamsStateProvider'
-import { Grid } from '../src/index'
+import { Grid, ResetButton, toQueryParams } from '../src/index'
 import type { Column } from '../src/types'
 import { createMockRouter } from './helpers'
 
@@ -631,5 +631,46 @@ describe('ElasticSearchDataProvider: composite cursor inside a Grid', () => {
     expect(httpClient).toHaveBeenCalledTimes(3)
     expect(sentAfter()).toBeUndefined()
     expect(provider.getCompositePagination()).toMatchObject({ after: null, hasPreviousPage: false })
+  })
+})
+
+describe('ElasticSearchDataProvider: the composite cursor is a value of the state provider', () => {
+  it('is part of getAllFilters and toQueryParams, and exclude leaves it out', async () => {
+    const { provider, stateProvider } = setup()
+    stateProvider.setFilter('status', 'open')
+    await provider.load()
+
+    await provider.nextCompositePage()
+
+    expect(stateProvider.getAllFilters()).toEqual({ status: 'open', 'after-by_part': '{"part":"b"}' })
+    expect(toQueryParams(stateProvider)).toEqual({ status: 'open', 'after-by_part': '{"part":"b"}' })
+    expect(toQueryParams(stateProvider, { exclude: ['after-by_part'] })).toEqual({ status: 'open' })
+  })
+
+  it('counts as an active filter for ResetButton, and its reset opens the first page with one request', async () => {
+    const { provider, stateProvider, httpClient, sentAfter } = setup()
+    const wrapper = mount(Grid as never, {
+      props: { dataProvider: provider, columns },
+      slots: {
+        toolbar: () => h(ResetButton, null, {
+          default: ({ reset, hasActiveFilters }: { reset: () => void, hasActiveFilters: boolean }) =>
+            h('button', { type: 'button', class: 'reset', 'data-active': String(hasActiveFilters), onClick: reset }, 'Reset'),
+        }),
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('.reset').attributes('data-active')).toBe('false')
+
+    await provider.nextCompositePage()
+    await flushPromises()
+    expect(wrapper.find('.reset').attributes('data-active')).toBe('true')
+
+    await wrapper.find('.reset').trigger('click')
+    await flushPromises()
+
+    expect(httpClient).toHaveBeenCalledTimes(3)
+    expect(sentAfter()).toBeUndefined()
+    expect(stateProvider.getAllFilters()).toEqual({})
+    expect(wrapper.find('.reset').attributes('data-active')).toBe('false')
   })
 })
