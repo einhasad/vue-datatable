@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { h } from 'vue'
+import { h, ref, shallowRef } from 'vue'
 import { Grid, PagePagination, CallbackDataProvider, ArrayDataProvider } from '../src/index'
-import type { Column, KeysetPaginationState, LoadResult, PaginationInfo } from '../src/index'
+import type { Column, DataProvider, KeysetPaginationState, LoadResult, PaginationInfo } from '../src/index'
+import { InMemoryStateProvider } from '../src/index'
 
 interface TestItem {
   id: number
@@ -219,5 +220,89 @@ describe('Grid #pagination slot for offset providers', () => {
 
     expect(wrapper.findAll('tr.grid-row').map(row => row.find('td').text())).toEqual(['11', '12'])
     expect(wrapper.find('.more').exists()).toBe(false)
+  })
+})
+
+describe('Grid #pagination slot for a provider with its own loadMore', () => {
+  function appendingProvider(): { provider: DataProvider<TestItem>, appends: () => number, failNext: () => void } {
+    const rows = shallowRef<TestItem[]>([])
+    const loading = ref(false)
+    const stateProvider = new InMemoryStateProvider()
+    let appendCalls = 0
+    let failing = false
+    const provider: DataProvider<TestItem> = {
+      load: () => {
+        rows.value = allItems.slice(0, pageSize)
+        return Promise.resolve({ items: rows.value })
+      },
+      refresh: () => provider.load(),
+      loadMore: () => {
+        appendCalls++
+        if (failing) {
+          failing = false
+          return Promise.reject(new Error('append failed'))
+        }
+        rows.value = allItems.slice(0, rows.value.length + pageSize)
+        return Promise.resolve()
+      },
+      isLoading: () => loading.value,
+      getCurrentItems: () => rows.value,
+      setSort: () => {},
+      getSort: () => null,
+      getStateProvider: () => stateProvider,
+      setKeysetPagination: () => {},
+      getKeysetPagination: () => ({ cursor: null, pageSize, hasNextPage: rows.value.length < allItems.length }),
+      setOffsetPagination: () => {},
+      getOffsetPagination: () => null,
+      setRows: (newRows) => { rows.value = newRows },
+    }
+    return { provider, appends: () => appendCalls, failNext: () => { failing = true } }
+  }
+
+  it('calls the provider loadMore instead of refresh and emits loaded', async () => {
+    const { provider, appends } = appendingProvider()
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns }, slots: loadMoreSlot() })
+    await flushPromises()
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(5)
+
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+
+    expect(appends()).toBe(1)
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(10)
+    expect(wrapper.emitted('loaded')).toHaveLength(2)
+  })
+
+  it('shows the end when the provider reports no next page and stops calling loadMore', async () => {
+    const { provider, appends } = appendingProvider()
+    const seen: PaginationScope[] = []
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns }, slots: loadMoreSlot(seen) })
+    await flushPromises()
+
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+    await wrapper.find('.more').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(12)
+    expect(wrapper.find('.end').exists()).toBe(true)
+
+    await seen[seen.length - 1].loadMore()
+
+    expect(appends()).toBe(2)
+  })
+
+  it('emits error when the provider loadMore rejects, and the slot promise still resolves', async () => {
+    const { provider, failNext } = appendingProvider()
+    const seen: PaginationScope[] = []
+    const wrapper = mount(Grid as never, { props: { dataProvider: provider, columns }, slots: loadMoreSlot(seen) })
+    await flushPromises()
+    failNext()
+
+    await expect(seen[seen.length - 1].loadMore()).resolves.toBeUndefined()
+
+    expect((wrapper.emitted('error')?.[0][0] as Error).message).toBe('append failed')
+    expect(wrapper.findAll('tbody tr.grid-row')).toHaveLength(5)
+    expect(wrapper.emitted('loaded')).toHaveLength(1)
   })
 })
