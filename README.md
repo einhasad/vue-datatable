@@ -865,6 +865,7 @@ const columns: Column<Order>[] = [
 ```
 
 - The component writes to the state provider (directly or through `useFilterField()`); the Grid reloads on every state change, there is nothing to emit.
+- Keep the registry a plain object, as above. Inside `ref({...})` or `reactive({...})` Vue makes the components themselves reactive and warns "Vue received a Component that was made a reactive object"; when the registry has to be reactive, use `shallowRef({...})` or wrap each component in `markRaw()`. A component test that passes the registry through `mount(Grid, { props })` of `@vue/test-utils` needs `markRaw()` too, because that makes the props deeply reactive.
 - Pass the filter name as a getter (`() => props.filter.name`), so the field follows its props.
 - Give the control its own accessible name; the built-in inputs use `Filter by {column label}`.
 - What a multi-value filter means for the data is the data provider's job: `ArrayDataProvider` matches any of the values as a substring, a `loadFn` receives the array in `searchParams`.

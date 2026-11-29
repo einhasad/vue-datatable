@@ -974,7 +974,9 @@ await dataProvider.refresh()</code></pre>
           <code>filter.type</code> with <code>:filter-components</code>: the component gets the column's
           <code>filter</code> definition and the <code>stateProvider</code>. Here a checkbox group keeps several
           values in one filter through <code>useFilterField({ multiple: true })</code>, and the array provider
-          shows the rows that match any of them.
+          shows the rows that match any of them. Keep the registry a plain object: inside <code>ref({...})</code>
+          Vue makes the components reactive and warns; use <code>shallowRef</code> or <code>markRaw</code> when it
+          has to be reactive.
         </p>
         <ExampleFrame
           file="FilterComponentsExample.vue"

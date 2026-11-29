@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, ref, type PropType } from 'vue'
+import { defineComponent, h, markRaw, reactive, ref, type PropType } from 'vue'
 import GridSearch from '../src/GridSearch.vue'
 import GridTable from '../src/GridTable.vue'
 import { Grid, CallbackDataProvider, InMemoryStateProvider, useFilterField } from '../src/index'
@@ -17,7 +17,7 @@ const filterProps = {
   stateProvider: { type: Object as PropType<StateProvider>, required: true as const },
 }
 
-const RangeFilter = defineComponent({
+const RangeFilter = markRaw(defineComponent({
   name: 'RangeFilter',
   props: filterProps,
   setup(props: FilterComponentProps) {
@@ -30,15 +30,15 @@ const RangeFilter = defineComponent({
       onClick: () => field.setFilter(['1', '9']),
     }, field.currentValue.value.join('..'))
   },
-})
+}))
 
-const FancyText = defineComponent({
+const FancyText = markRaw(defineComponent({
   name: 'FancyText',
   props: filterProps,
   setup(props: FilterComponentProps) {
     return () => h('input', { class: 'fancy-text', 'aria-label': `Filter by ${props.filter.name}` })
   },
-})
+}))
 
 function rangeColumns(showFirst: () => boolean = () => true): Column<TestItem>[] {
   return [
@@ -157,6 +157,18 @@ describe('GridSearch filterComponents', () => {
 
     expect(stateProvider.getFilter('name')).toEqual(['1', '9'])
     expect(stateProvider.getFilter('id')).toBeNull()
+  })
+
+  it('renders components marked raw without a Vue warning, also from a reactive registry', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const filterComponents = reactive({ range: RangeFilter, text: FancyText })
+
+    const wrapper = mount(GridSearch, { props: { columns: rangeColumns(), stateProvider: new InMemoryStateProvider(), filterComponents } })
+
+    expect(wrapper.findAll('.range-filter')).toHaveLength(2)
+    expect(wrapper.findAll('.fancy-text')).toHaveLength(1)
+    expect(warn.mock.calls.map(call => String(call[0]))).toEqual([])
+    warn.mockRestore()
   })
 
   it('does not pass anything but filter and stateProvider, so no stray attributes reach the DOM', () => {
