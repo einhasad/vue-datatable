@@ -40,7 +40,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 - `CallbackDataProvider` speaks REST without a wrapper class:
   - `responseAdapter(response)` maps what `loadFn` resolves to (a server envelope) to `{ items, pagination }`. The envelope is the new second type argument: `new CallbackDataProvider<User, UserList>(...)`. Without the adapter nothing changes.
   - `params` in the config, `setParams(params)` and `getParams()` hold base params that are not filters. `loadFn` receives them as `options.params` (new optional field of `LoadOptions`).
-  - `dedupe: 'tick' | 'in-flight'` shares one `loadFn` call between identical loads of the same tick, or for as long as the first is pending. Off by default.
+  - `dedupe: 'tick' | 'in-flight'` shares one `loadFn` call between identical loads of the same tick, or for as long as the first is pending. Off by default. A reload in a later tick, while the same load is still pending, sends a new request with `'tick'` and none with `'in-flight'`.
+  - When the provider replaces a wrapper class of your own: the promise of a `load()` that a newer load has superseded resolves with the result of its own request, not with the newest one. Read `getCurrentItems()` for the rows on screen.
   - Types `CallbackResponseAdapter` and `CallbackDedupe` are exported.
 - New entry `@einhasad-vue/datatable-vue/testing` with helpers for unit tests of your grids: `createMockRouter()` (a `RouterLike` whose `replace()` applies at once and is recorded in `router.replaced`), `installIntersectionObserverMock()` / `triggerIntersection()` / `resetIntersectionObservers()` (drive a `ScrollPagination` sentinel), and `waitForGridLoaded(root?, { timeout? })`. It depends on `vue` only, needs no test runner and is not part of the main bundle.
 - `ElasticSearchDataProvider` pages `composite` aggregations with a cursor:

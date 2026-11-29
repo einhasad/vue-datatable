@@ -258,6 +258,21 @@ describe('CallbackDataProvider: dedupe', () => {
       expect(loadFn).toHaveBeenCalledOnce()
     })
 
+    it('sends no new request for a refresh() while the same load is in flight', async () => {
+      const pending = deferred<LoadResult<User>>()
+      const loadFn = vi.fn<() => Promise<LoadResult<User>>>().mockReturnValue(pending.promise)
+      const provider = new CallbackDataProvider<User>({ loadFn, dedupe: 'in-flight' })
+
+      const first = provider.load()
+      await nextTick()
+      const reload = provider.refresh()
+      pending.resolve({ items: [alice] })
+
+      expect(reload).toBe(first)
+      expect((await reload).items).toEqual([alice])
+      expect(loadFn).toHaveBeenCalledOnce()
+    })
+
     it('sends a new request once the first has settled', async () => {
       const loadFn = vi.fn().mockResolvedValue({ items: [alice] })
       const provider = new CallbackDataProvider<User>({ loadFn, dedupe: 'in-flight' })

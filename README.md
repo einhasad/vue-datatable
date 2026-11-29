@@ -182,7 +182,7 @@ type CallbackLoadFn<T> = (
 - The returned `keyset` (`{ cursor, hasNextPage }`) updates the keyset pagination state, so the next load receives that cursor. This requires `keysetPaginationFn` in the config; the function is not called for it.
 - Pagination is opt-in. Without `offsetPaginationFn`, `setOffsetPagination()` / `getOffsetPagination()` throw. Without `keysetPaginationFn`, `setKeysetPagination()` / `getKeysetPagination()` throw. The cursor state changes through a returned `keyset` or `setKeysetPagination()`.
 - Optional `sortFn(sort)` is called on sort changes. Optional `stateProvider` holds filters and sort (default: `new InMemoryStateProvider()`).
-- Only the latest `load()` updates items, pagination, the error and the loading flag. Responses to superseded requests still resolve to their own caller.
+- Only the latest `load()` updates items, pagination, the error and the loading flag. A load that a newer one has superseded still settles its own promise: it resolves with the result of its own request, which the provider does not show, or rejects with its own failure, which `getError()` does not report. Code that needs what the provider shows reads `getCurrentItems()` and `isLoading()`, not the value its `load()` resolved with.
 - `getError()` returns the failure of the latest load, or `null`. It is reactive, stays while the next load runs and becomes `null` when a load succeeds. The promise of `load()` / `refresh()` still rejects. The Grid shows it in the [`#error` slot](#load-errors).
 
 #### REST envelope, base params and dedupe
@@ -217,10 +217,11 @@ await provider.refresh()
 |--------|---------|
 | `responseAdapter(response)` | Maps what `loadFn` resolves to (the second type argument, here `UserList`) to `{ items, pagination? }`. Without it `loadFn` must resolve to a `LoadResult`. When it throws, the load rejects. |
 | `params` | Base params that are not filters (a fixed scope, `expand`, a parent id). `loadFn` receives a copy as `options.params` on every `load()` / `refresh()`; the key is left out when there are none. |
-| `dedupe` | `'tick'`: identical loads started in the same tick share one `loadFn` call (for example the Grid's first load and a filter default written on mount). `'in-flight'`: a load identical to the one still pending returns that pending promise. Off by default. |
+| `dedupe` | `'tick'`: identical loads started in the same tick share one `loadFn` call (for example the Grid's first load and a `provider.refresh()` of your own in `onMounted`). `'in-flight'`: a load identical to the one still pending returns that pending promise. Off by default. |
 
 - `setParams(params)` replaces the base params and `getParams()` returns a copy. `setParams()` does not reload; call `refresh()`.
-- Loads are identical when sort, filters, params and both pagination states are equal. A load that another load has superseded is never shared. With `'in-flight'` a `refresh()` right after you changed data on the server can get the response of a request that was sent before the change; use `'tick'` when that matters.
+- Loads are identical when sort, filters, params and both pagination states are equal. A load that another load has superseded is never shared.
+- A reload in a later tick, while the same load is still pending: with `'tick'` (and without `dedupe`) it calls `loadFn` again and the new request supersedes the pending one. With `'in-flight'` it sends nothing and returns the pending promise, so a `refresh()` right after you changed data on the server can get the response of a request that was sent before the change. Use `'tick'` when a reload must always reach the server (a refresh button, a reload after a save).
 - A shared load returns the same promise, so one failure rejects every caller.
 
 #### toQueryParams
@@ -342,7 +343,7 @@ const columns: Column<PartTotal>[] = [
 - Several aggregations can page side by side: `compositeCursors: ['by_part', 'by_owner']`, each with its own cursor. A filter or sort change drops all of them.
 - Use `filtersIn: 'query'` (or your own query) for filters that must narrow the buckets. With the default `post_filter` the provider wraps the aggregation in a `filter` aggregation; paging works the same, and `aggregation(response, name)` and `getAggregation(name)` return the inner result.
 
-- Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. The response of a superseded request still resolves to its own caller.
+- Only the latest `load()` updates rows, total, aggregations, the error and the loading flag. As with `CallbackDataProvider`, the promise of a superseded `load()` settles with the outcome of its own request, which the provider does not show.
 - `getError()` returns the failure of the latest load or `null`, like `CallbackDataProvider`.
 - `refresh()` keeps the current rows until the response arrives, so `loader-mode="overlay"` and the `#error` slot have rows to show. A failed refresh leaves them in place.
 - The total is reactive: `getOffsetPagination()` (`totalItems`, `totalPages`) and `getTotalHits()` update when a response arrives, so a pager in `#pagination` shows after the first load.

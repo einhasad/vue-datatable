@@ -450,6 +450,24 @@ describe('CallbackDataProvider', () => {
       expect(provider.getOffsetPagination()).toEqual({ page: 1, pageSize: 1, totalItems: 2 })
     })
 
+    it('resolves a superseded load with the result of its own request, which the provider does not show', async () => {
+      const first = deferred<LoadResult<TestItem>>()
+      const second = deferred<LoadResult<TestItem>>()
+      const loadFn = vi.fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+      const provider = new CallbackDataProvider<TestItem>({ loadFn })
+
+      const firstLoad = provider.load()
+      const secondLoad = provider.load()
+      first.resolve({ items: [{ id: 1, name: 'Alice' }] })
+      second.resolve({ items: [{ id: 2, name: 'Bob' }] })
+
+      expect((await firstLoad).items).toEqual([{ id: 1, name: 'Alice' }])
+      expect((await secondLoad).items).toEqual([{ id: 2, name: 'Bob' }])
+      expect(provider.getCurrentItems()).toEqual([{ id: 2, name: 'Bob' }])
+    })
+
     it('stays loading until the latest request settles', async () => {
       const first = deferred<LoadResult<TestItem>>()
       const second = deferred<LoadResult<TestItem>>()
