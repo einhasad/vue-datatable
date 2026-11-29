@@ -186,6 +186,13 @@ export interface Filter {
   [key: string]: unknown
 }
 
+export interface FilterComponentProps {
+  filter: Filter
+  stateProvider: StateProvider
+}
+
+export type FilterComponents = Record<string, Component>
+
 /**
  * Row options result (classes, styles, attributes)
  */

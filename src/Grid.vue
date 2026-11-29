@@ -41,6 +41,7 @@
         :resolve-row-key="resolveRowKey"
         :resolve-children="resolveChildren"
         :row-state-provider="rowStateProvider"
+        :filter-components="filterComponents"
         @expand="(item, ctx) => emit('expand', item, ctx)"
         @collapse="(item, ctx) => emit('collapse', item, ctx)"
       >
@@ -114,7 +115,7 @@
 
 <script setup lang="ts" generic="T">
 import { computed, provide } from 'vue'
-import type { Column, RowOptions, SortState, SortOrder, PaginationInfo, DataProvider, RowKey, RowStateProvider } from './types'
+import type { Column, FilterComponents, RowOptions, SortState, SortOrder, PaginationInfo, DataProvider, RowKey, RowStateProvider } from './types'
 import type { StateProvider } from './state'
 import GridTable from './GridTable.vue'
 import { useGridState } from './composables/useGridState'
@@ -139,6 +140,7 @@ const props = withDefaults(defineProps<{
   childrenField?: string | ((item: T) => T[] | undefined)
   /** RowStateProvider instance. Defaults to a fresh InMemoryRowStateProvider per Grid. */
   rowStateProvider?: RowStateProvider
+  filterComponents?: FilterComponents
 }>(), {
   showLoader: true,
   showFooter: true,

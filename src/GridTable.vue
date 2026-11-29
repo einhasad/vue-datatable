@@ -34,6 +34,7 @@
             v-if="props.stateProvider && hasFilterColumns"
             :columns="columns"
             :state-provider="props.stateProvider"
+            :filter-components="filterComponents"
             @filter-change="emit('filterChange')"
           />
         </slot>
@@ -162,7 +163,7 @@
 
 <script setup lang="ts" generic="T">
 import { computed, watch } from 'vue'
-import type { Column, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
+import type { Column, FilterComponents, RowOptions, SortOrder, SortState, RowKey, RowStateProvider, RowContext } from './types'
 import type { StateProvider } from './state/StateProvider'
 import {
   getCellValue,
@@ -199,6 +200,7 @@ const props = withDefaults(defineProps<{
   resolveRowKey?: (item: T) => RowKey | undefined
   resolveChildren?: (item: T) => T[] | undefined
   rowStateProvider?: RowStateProvider
+  filterComponents?: FilterComponents
 }>(), {
   loading: false,
   showLoader: true,

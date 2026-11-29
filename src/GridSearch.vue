@@ -5,8 +5,14 @@
       :key="key"
       class="grid-search-cell"
     >
+      <component
+        :is="registeredComponent(column)"
+        v-if="column.filter && registeredComponent(column)"
+        :filter="column.filter"
+        :state-provider="stateProvider"
+      />
       <div
-        v-if="column.filter?.type === 'text'"
+        v-else-if="column.filter?.type === 'text'"
         class="grid-search-input-wrap"
         :class="{ 'is-active': getFilterValue(column).length > 0 }"
       >
@@ -64,8 +70,8 @@
 </template>
 
 <script setup lang="ts" generic="T">
-import { computed } from 'vue'
-import type { Column } from './types'
+import { computed, type Component } from 'vue'
+import type { Column, FilterComponents } from './types'
 import type { StateProvider } from './state/StateProvider'
 import { firstFilterValue } from './state/stateCore'
 import { shouldShowColumn, getColumnLabel } from './utils'
@@ -73,6 +79,7 @@ import { shouldShowColumn, getColumnLabel } from './utils'
 const props = defineProps<{
   columns: Column<T>[]
   stateProvider: StateProvider
+  filterComponents?: FilterComponents
 }>()
 
 const emit = defineEmits<{
@@ -93,6 +100,13 @@ const searchCells = computed(() => {
     return { column, key: `filter-${name}-${occurrence}` }
   })
 })
+
+function registeredComponent(column: Column<T>): Component | undefined {
+  const type = column.filter?.type
+  const registry = props.filterComponents
+  if (type === undefined || !registry || !Object.prototype.hasOwnProperty.call(registry, type)) return undefined
+  return registry[type]
+}
 
 function getFilterKey(column: Column<T>): string {
   return column.filter?.name ?? column.key ?? column.sort ?? ''

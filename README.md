@@ -357,6 +357,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `rowKey` | `(item: T) => RowKey \| undefined` | | Row identity for expansion and other row state. Falls back to `item[rowKeyField]`. |
 | `childrenField` | `string \| ((item: T) => T[] \| undefined)` | `'children'` | Where nested child rows are read from. |
 | `rowStateProvider` | `RowStateProvider` | new `InMemoryRowStateProvider` per Grid | Store for per-row flags such as `expanded`. |
+| `filterComponents` | `Record<string, Component>` | | Your own inputs for the default filter row, keyed by `column.filter.type`, see [Custom filter components](#custom-filter-components). |
 
 ### Events
 
@@ -415,7 +416,66 @@ interface Filter {
 - `index` is the visual row index (expanded child rows count).
 - Cell values, `value()` results and footers render as **plain text**. `null`/`undefined` render empty, a `Date` renders as `toISOString()`.
 - For a formatted footer (a bold total, a link) return `ComponentOptions` from `footerComponent`, for example `footerComponent: (rows) => ({ is: 'b', content: String(rows.length) })`. It receives the current items like `footer` does and is used instead of `footer` when a column has both.
-- The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Both hold one value; when the state holds several values for their filter they show the first. Other types render an empty cell; use `#searchRow` or `useFilterField()` for them. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
+- The default filter row (`GridSearch`) renders when the provider has a state provider and at least one column has a `filter`. It has one cell per visible column, empty where the column has no filter. Built-in filter types: `type: 'text'` (input, applied on Enter or blur) and `type: 'select'` with `options: { value: string; label: string }[]` (plus an "All" option). Both hold one value; when the state holds several values for their filter they show the first. Any other type renders the component registered for it in `filterComponents`, or an empty cell when there is none. `filter.placeholder` (string) sets the input placeholder; it defaults to the column label.
+
+### Custom filter components
+
+Register a component per `filter.type` with the `filterComponents` prop of `Grid` (also a prop of `GridTable` and `GridSearch`). The default filter row renders it in the column's cell with two props, `filter` (the column's filter definition, including any extra keys you put on it) and `stateProvider`; type them with `FilterComponentProps`. A registered `text` or `select` replaces the built-in input.
+
+```vue
+<!-- DateRangeFilter.vue -->
+<template>
+  <span role="group" :aria-label="`Filter by ${filter.name}`">
+    <input type="date" aria-label="From" :value="currentValue[0] ?? ''" @change="setRange(0, $event)">
+    <input type="date" aria-label="To" :value="currentValue[1] ?? ''" @change="setRange(1, $event)">
+  </span>
+</template>
+
+<script setup lang="ts">
+import { useFilterField, type FilterComponentProps } from '@einhasad-vue/datatable-vue'
+
+const props = defineProps<FilterComponentProps>()
+
+const { currentValue, setFilter } = useFilterField({
+  stateProvider: props.stateProvider,
+  filterName: () => props.filter.name,
+  multiple: true
+})
+
+function setRange(index: 0 | 1, event: Event): void {
+  const range = [currentValue.value[0] ?? '', currentValue.value[1] ?? '']
+  range[index] = (event.target as HTMLInputElement).value
+  setFilter(range)
+}
+</script>
+```
+
+```vue
+<template>
+  <Grid :data-provider="provider" :columns="columns" :filter-components="filterComponents" />
+</template>
+
+<script setup lang="ts">
+import { Grid, ArrayDataProvider, type Column, type FilterComponents } from '@einhasad-vue/datatable-vue'
+import DateRangeFilter from './DateRangeFilter.vue'
+
+interface Order { id: number; created: string }
+
+const filterComponents: FilterComponents = { dateRange: DateRangeFilter }
+
+const provider = new ArrayDataProvider<Order>({ items: [{ id: 1, created: '2026-01-15' }] })
+
+const columns: Column<Order>[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'created', label: 'Created', filter: { name: 'created', type: 'dateRange' } }
+]
+</script>
+```
+
+- The component writes to the state provider (directly or through `useFilterField()`); the Grid reloads on every state change, there is nothing to emit.
+- Pass the filter name as a getter (`() => props.filter.name`), so the field follows its props.
+- Give the control its own accessible name; the built-in inputs use `Filter by {column label}`.
+- What a multi-value filter means for the data is the data provider's job: `ArrayDataProvider` matches any of the values as a substring, a `loadFn` receives the array in `searchParams`.
 
 ### Cell components
 
@@ -562,7 +622,7 @@ Inside custom cell components, `useRowState()` reads and changes the same row fl
 
 - Sort controls are `<button type="button" class="grid-sort-link">`; sortable header cells carry `aria-sort` (`ascending` / `descending` / `none`).
 - `PagePagination` renders `<nav aria-label="Pagination">` with `<button type="button">` controls, `aria-current="page"` on the current page, and disabled "Previous page" / "Next page" buttons at the edges.
-- Filter inputs and selects are named `Filter by {column label}`.
+- Filter inputs and selects are named `Filter by {column label}`. Components you register in `filterComponents` name their own controls.
 - Rows with `onRowClick` and cells with `action` are focusable and activate on Enter/Space.
 - The loader, the pagination summary and the scroll-pagination status are polite live regions (`role="status"`).
 - The default styles show a visible focus outline (`--grid-focus-shadow-color`).
@@ -581,13 +641,13 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Composables | `useFilterField`, `useRowState` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 
 - `GridTable` is the default table (`columns`, `items`, `stateProvider`, `loading`, `sortState`, `onSort`, ...; emits `filterChange`, `expand`, `collapse`). Use it inside the `#table` slot to keep the default rendering.
 - `GridColumnHeader` renders one header (`column`, `items?`, `sortState?`, `nextSortOrder?`; emits `sort` with a `SortState`).
-- `GridSearch` is the default filter row (`columns`, `stateProvider`; emits `filterChange`). Its cells are keyed by filter name, so hiding or showing a column never hands a cell to another filter.
+- `GridSearch` is the default filter row (`columns`, `stateProvider`, `filterComponents?`; emits `filterChange`). Its cells are keyed by filter name, so hiding or showing a column never hands a cell to another filter.
 - `DynamicComponent` renders a `ComponentOptions` object (`options` prop).
 - `ResetButton` is renderless. Its default slot gets `{ reset, hasActiveFilters }`; `reset()` clears the state provider and refreshes. It must be rendered inside `<Grid>` (for example in `#toolbar`) or below your own `provideGridDataProvider()` / `provideGridState()`.
 - `useFilterField({ stateProvider, filterName, defaultValue?, lazy?, multiple? })` returns `{ currentValue, localValue, setFilter, clearFilter, commit }` for custom filter inputs. By default (`lazy: true`) `localValue` edits reach the state provider on `commit()`; with `lazy: false` every edit is committed. Values are strings (the first value when the state holds several); with `multiple: true` they are `string[]` (`[]` when the filter is empty), `defaultValue` is a `string[]` and an empty selection clears the filter. `filterName` is a string, a ref or a getter (`() => props.filter.name`): when it changes, the field reads and writes the filter it names now. `defaultValue` is applied once, at setup.

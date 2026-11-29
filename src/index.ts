@@ -75,6 +75,8 @@ export type {
   Column,
   ComponentOptions,
   Filter,
+  FilterComponentProps,
+  FilterComponents,
   RowOptions,
   PaginationInfo,
   KeysetPaginationState,

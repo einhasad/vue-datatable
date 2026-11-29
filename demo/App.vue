@@ -390,6 +390,12 @@
                 <td>new <code>InMemoryRowStateProvider</code> per Grid</td>
                 <td>Store for per-row flags such as <code>expanded</code> and <code>selected</code>. Pass your own to share or persist them.</td>
               </tr>
+              <tr>
+                <td><code>filterComponents</code></td>
+                <td><code>Record&lt;string, Component&gt;</code></td>
+                <td>—</td>
+                <td>Your own inputs for the filter row, keyed by <code>column.filter.type</code>. Each receives <code>filter</code> and <code>stateProvider</code>. See <a href="#filter-components">Filter Components</a>.</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -604,7 +610,7 @@
               <tr>
                 <td><code>filter</code></td>
                 <td><code>{ name, type?, placeholder?, options? }</code></td>
-                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. The filter row has one cell per visible column.</td>
+                <td>Adds an input to the filter row (shown when the provider has a state provider). <code>type: 'text'</code> or <code>'select'</code> with <code>options: { value, label }[]</code>; <code>placeholder</code> defaults to the column label. Any other <code>type</code> renders the component registered for it in <code>filterComponents</code>. The filter row has one cell per visible column.</td>
               </tr>
               <tr>
                 <td><code>expandToggle</code></td>
@@ -892,6 +898,26 @@ await dataProvider.refresh()</code></pre>
       </section>
 
       <section
+        id="filter-components"
+        class="demo-section"
+      >
+        <h2>Filter Components</h2>
+        <p>
+          The filter row knows <code>text</code> and <code>select</code>. Register your own input for any other
+          <code>filter.type</code> with <code>:filter-components</code>: the component gets the column's
+          <code>filter</code> definition and the <code>stateProvider</code>. Here a checkbox group keeps several
+          values in one filter through <code>useFilterField({ multiple: true })</code>, and the array provider
+          shows the rows that match any of them.
+        </p>
+        <ExampleFrame
+          file="FilterComponentsExample.vue"
+          :source="filterComponentsSource"
+        >
+          <FilterComponentsExample />
+        </ExampleFrame>
+      </section>
+
+      <section
         id="custom-columns"
         class="demo-section"
       >
@@ -1126,6 +1152,7 @@ import CursorPaginationExample from './components/CursorPaginationExample.vue'
 import ScrollPaginationExample from './components/ScrollPaginationExample.vue'
 import SortingExample from './components/SortingExample.vue'
 import SearchSortExample from './components/SearchSortExample.vue'
+import FilterComponentsExample from './components/FilterComponentsExample.vue'
 import CustomColumnsExample from './components/CustomColumnsExample.vue'
 import RowActionsExample from './components/RowActionsExample.vue'
 import CustomizingExample from './components/CustomizingExample.vue'
@@ -1146,6 +1173,7 @@ import cursorPaginationSource from './components/CursorPaginationExample.vue?raw
 import scrollPaginationSource from './components/ScrollPaginationExample.vue?raw'
 import sortingSource from './components/SortingExample.vue?raw'
 import searchSortSource from './components/SearchSortExample.vue?raw'
+import filterComponentsSource from './components/FilterComponentsExample.vue?raw'
 import customColumnsSource from './components/CustomColumnsExample.vue?raw'
 import rowActionsSource from './components/RowActionsExample.vue?raw'
 import customizingSource from './components/CustomizingExample.vue?raw'
@@ -1203,6 +1231,7 @@ const navGroups: NavGroup[] = [
     links: [
       { id: 'sorting', title: 'Sorting' },
       { id: 'search-sort', title: 'Search & Sort' },
+      { id: 'filter-components', title: 'Filter Components' },
       { id: 'custom-columns', title: 'Custom Columns' },
       { id: 'row-actions', title: 'Row Actions' },
       { id: 'customizing', title: 'Customizing' }
