@@ -130,7 +130,7 @@ The `#pagination` slot renders only when the provider has offset pagination (`ge
 | `ElasticSearchDataProvider` | You query Elasticsearch directly. Ships `DefaultElasticResponseAdapter`. |
 | Custom | Implement the `DataProvider<T>` interface. |
 
-Every built-in provider defaults to a new `InMemoryStateProvider` when you don't pass `stateProvider`. Refreshing data is always `await provider.refresh()`; the Grid component does not expose a `refresh()` method.
+Every built-in provider defaults to a new `InMemoryStateProvider` when you don't pass `stateProvider`. Refreshing data is always `await provider.refresh()`; the Grid component does not expose a `refresh()` method. `provider.refresh({ silent: true })` reloads in the background, see [Silent refresh](#silent-refresh).
 
 ### ArrayDataProvider
 
@@ -272,7 +272,7 @@ The provider POSTs the generated query body (`query`, `from`/`size`, `sort`, `po
 
 ### Custom providers
 
-Implement every method of `DataProvider<T>`: `load`, `refresh`, `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). `ArrayDataProvider` has none because its loads cannot fail. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
+Implement every method of `DataProvider<T>`: `load`, `refresh` (it may honour the optional `{ silent: true }` argument), `isLoading`, `getCurrentItems`, `setSort`, `getSort`, `getStateProvider`, `setKeysetPagination`, `getKeysetPagination`, `setOffsetPagination`, `getOffsetPagination`, `setRows`. `getStateProvider(key?: string)` returns a `StateProvider`, never `null`: a provider without persistence returns an `InMemoryStateProvider` it keeps in a field (the Grid calls it with `'default'`). `getError(): Error | null` is optional: when a provider has it, the Grid's `#error` slot shows what it returns (return a reactive value, `null` for no error). `ArrayDataProvider` has none because its loads cannot fail. Return reactive values (refs) from `isLoading`, `getCurrentItems`, `getSort` and `getOffsetPagination` so the Grid re-renders. A pagination method your source doesn't support may throw; the Grid treats a throwing `getOffsetPagination()` as "no pager".
 
 ## Cursor (keyset) pagination
 
@@ -516,6 +516,31 @@ const columns: Column<Row>[] = [{ key: 'name', label: 'Name' }]
 - While there are no rows to keep (the first load, or a reload of an empty result) the loading row with `#loader` shows instead, so the table keeps a height.
 - `showLoader: false` turns off both the loading row and the overlay.
 - The default styles need the table wrapper for positioning; when you replace `#table`, render `GridTable` with `loader-mode` yourself or draw your own overlay from the slot's `loading`.
+
+#### Silent refresh
+
+`provider.refresh({ silent: true })` re-reads the current page in the background, for a polling timer or a push notification:
+
+```ts
+import { onBeforeUnmount } from 'vue'
+import { CallbackDataProvider } from '@einhasad-vue/datatable-vue'
+
+interface Job { id: number; status: string }
+
+const provider = new CallbackDataProvider<Job>({
+  loadFn: async () => ({ items: (await (await fetch('/api/jobs')).json()) as Job[] })
+})
+
+const timer = setInterval(() => {
+  provider.refresh({ silent: true }).catch(() => {})
+}, 15_000)
+onBeforeUnmount(() => clearInterval(timer))
+```
+
+- The rows stay on screen and `isLoading()` stays `false`: no loading row, no overlay, no `aria-busy`, and the Grid emits no `loaded`. The rows are replaced when the response arrives.
+- A failed silent refresh rejects its promise and changes nothing else: the rows stay and `getError()` keeps its value. A silent refresh that succeeds clears an earlier error.
+- Its result is dropped when a regular load (sort, filter, page, `refresh()`) started while it was out. While a regular load is running, a silent refresh returns that load's promise instead of sending a request.
+- `CallbackDataProvider`, `ElasticSearchDataProvider` and `ArrayDataProvider` support it. A custom provider receives the options as the optional argument of `refresh(options?: RefreshOptions)`; one that ignores it does a regular refresh.
 
 ### Load errors
 
@@ -923,7 +948,7 @@ Everything below is exported from `@einhasad-vue/datatable-vue`.
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 

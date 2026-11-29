@@ -3,6 +3,7 @@ import type {
   DataProvider,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   SortState,
   RouterLike,
   KeysetPaginationState,
@@ -111,6 +112,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   private readonly totalHits = ref(0)
   private latestRequestId = 0
   private readonly lastError = shallowRef<Error | null>(null)
+  private visibleLoad: Promise<LoadResult<T>> | null = null
   private lastAggregations: Record<string, unknown> | undefined
   private keysetPaginationState: KeysetPaginationState | null = null
   // Reactive so consumers (e.g. useGridState) observe pagination updates.
@@ -244,9 +246,20 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     return sort
   }
 
-  async load(options: LoadOptions = { sortOrder: null }): Promise<LoadResult<T>> {
+  load(options: LoadOptions = { sortOrder: null }): Promise<LoadResult<T>> {
+    this.visibleLoad = this.request(options, false)
+    return this.visibleLoad
+  }
+
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>> {
+    if (!options?.silent) return this.load()
+    if (this.loading.value && this.visibleLoad) return this.visibleLoad
+    return this.request({ sortOrder: null }, true)
+  }
+
+  private async request(options: LoadOptions, silent: boolean): Promise<LoadResult<T>> {
     const requestId = ++this.latestRequestId
-    this.loading.value = true
+    if (!silent) this.loading.value = true
 
     try {
       if (options.sortField && options.sortOrder) {
@@ -274,17 +287,13 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
       return { items }
     } catch (reason) {
-      if (requestId === this.latestRequestId) this.lastError.value = toError(reason)
+      if (requestId === this.latestRequestId && !silent) this.lastError.value = toError(reason)
       throw reason
     } finally {
       if (requestId === this.latestRequestId) {
         this.loading.value = false
       }
     }
-  }
-
-  refresh(): Promise<LoadResult<T>> {
-    return this.load()
   }
 
   setSort(sort: SortState): void {

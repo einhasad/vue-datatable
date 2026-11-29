@@ -4,6 +4,7 @@ import type {
   DataProviderConfig,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   PaginationInfo,
   SortState,
   KeysetPaginationState,
@@ -82,10 +83,11 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
   private items = ref<T[]>([])
   private readonly lastError = shallowRef<Error | null>(null)
   private sortState: SortState | null = null
-  private keysetState: KeysetPaginationState | null = null
+  private readonly keysetState = shallowRef<KeysetPaginationState | null>(null)
   private offsetState: Ref<OffsetPaginationState | null> = ref(null)
   private latestRequestId = 0
   private sharedLoad: { key: string, requestId: number, result: Promise<LoadResult<T>> } | null = null
+  private visibleLoad: Promise<LoadResult<T>> | null = null
 
   constructor(config: CallbackDataProviderConfig<T, R>) {
     this.config = config
@@ -94,28 +96,37 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
   }
 
   load(options?: LoadOptions): Promise<LoadResult<T>> {
-    if (!this.config.dedupe) return this.request(++this.latestRequestId, options)
-    let key: string | null
-    try {
-      key = JSON.stringify([options ?? this.currentLoadOptions(), this.keysetState, this.offsetState.value])
-    } catch {
-      key = null
-    }
+    const key = this.config.dedupe ? this.loadKey(options) : null
     if (key !== null && this.sharedLoad?.key === key && this.sharedLoad.requestId === this.latestRequestId) {
       return this.sharedLoad.result
     }
     const requestId = ++this.latestRequestId
-    const result = this.request(requestId, options)
+    const result = this.request(requestId, options, false)
+    this.visibleLoad = result
     if (key !== null) this.share({ key, requestId, result })
     return result
   }
 
-  private async request(requestId: number, options?: LoadOptions): Promise<LoadResult<T>> {
-    this.loading.value = true
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>> {
+    if (!options?.silent) return this.load()
+    if (this.loading.value && this.visibleLoad) return this.visibleLoad
+    return this.request(++this.latestRequestId, undefined, true)
+  }
+
+  private loadKey(options?: LoadOptions): string | null {
+    try {
+      return JSON.stringify([options ?? this.currentLoadOptions(), this.keysetState.value, this.offsetState.value])
+    } catch {
+      return null
+    }
+  }
+
+  private async request(requestId: number, options: LoadOptions | undefined, silent: boolean): Promise<LoadResult<T>> {
+    if (!silent) this.loading.value = true
     try {
       const response = await this.config.loadFn(
         options ?? this.currentLoadOptions(),
-        this.keysetState,
+        this.keysetState.value,
         this.offsetState.value
       )
       const result = this.config.responseAdapter
@@ -128,7 +139,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
       }
       return result
     } catch (reason) {
-      if (requestId === this.latestRequestId) this.lastError.value = toError(reason)
+      if (requestId === this.latestRequestId && !silent) this.lastError.value = toError(reason)
       throw reason
     } finally {
       if (requestId === this.latestRequestId) {
@@ -147,10 +158,6 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
     } else {
       shared.result.then(release, release)
     }
-  }
-
-  refresh(): Promise<LoadResult<T>> {
-    return this.load()
   }
 
   /** Replaces the base params handed to `loadFn`. Does not reload: call `refresh()`. */
@@ -182,7 +189,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
         'Provide `keysetPaginationFn` in config to enable it.'
       )
     }
-    this.keysetState = state
+    this.keysetState.value = state
     this.config.keysetPaginationFn(state)
   }
 
@@ -193,7 +200,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
         'Provide `keysetPaginationFn` in config to enable it.'
       )
     }
-    return this.keysetState
+    return this.keysetState.value
   }
 
   // --- Offset pagination (THROWS if not configured) ---

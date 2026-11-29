@@ -14,6 +14,10 @@ function invoiceIds(wrapper: Wrapper): string[] {
   return wrapper.findAll('tbody tr.grid-row').map(row => row.findAll('td')[0].text())
 }
 
+function serverReads(wrapper: Wrapper): string[] {
+  return wrapper.findAll('tbody tr.grid-row').map(row => row.findAll('td')[3].text())
+}
+
 describe('LoadingStatesExample', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -67,5 +71,25 @@ describe('LoadingStatesExample', () => {
 
     await serverAnswers()
     expect(wrapper.find('.grid').attributes('aria-busy')).toBe('false')
+  })
+
+  it('refreshes silently: no overlay, not busy, the rows swap when the server has answered', async () => {
+    const { wrapper } = mountExample(LoadingStatesExample)
+    await flushPromises()
+    await serverAnswers()
+    const firstRead = serverReads(wrapper)
+    expect(new Set(firstRead).size).toBe(1)
+
+    await wrapper.get('[data-action="silent-refresh"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.grid-overlay').classes()).not.toContain('grid-overlay--active')
+    expect(wrapper.find('.grid').attributes('aria-busy')).toBe('false')
+    expect(serverReads(wrapper)).toEqual(firstRead)
+
+    await serverAnswers()
+
+    expect(serverReads(wrapper)).toEqual(firstRead.map(read => String(Number(read) + 1)))
+    expect(invoiceIds(wrapper)).toEqual(['1001', '1002', '1003', '1004', '1005', '1006'])
   })
 })

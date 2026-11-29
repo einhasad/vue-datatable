@@ -82,6 +82,7 @@ export type {
   DataProviderConfig,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   SortState,
   SortOrder,
   RouterLike,

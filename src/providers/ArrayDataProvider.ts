@@ -4,6 +4,7 @@ import type {
   DataProviderConfig,
   LoadOptions,
   LoadResult,
+  RefreshOptions,
   SortState,
   KeysetPaginationState,
   OffsetPaginationState
@@ -147,7 +148,8 @@ export class ArrayDataProvider<T = unknown> implements DataProvider<T> {
   /**
    * Refresh data (re-process from current state)
    */
-  async refresh(): Promise<LoadResult<T>> {
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>> {
+    if (options?.silent) return Promise.resolve({ items: this.applyState() })
     return this.load()
   }
 

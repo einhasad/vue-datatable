@@ -122,3 +122,13 @@ export const queryParams: Record<string, FilterValue> = toQueryParams(state, {
 
 // @ts-expect-error unknown sort format
 export const unknownSortFormat = toQueryParams(state, { sortFormat: 'colon' })
+
+export const silentRefresh: Promise<unknown> = typedProvider.refresh({ silent: true })
+
+class ProviderWithPlainRefresh extends ArrayDataProvider<Repo> {
+  refresh(): ReturnType<ArrayDataProvider<Repo>['refresh']> {
+    return super.refresh()
+  }
+}
+
+export const plainRefreshProvider: DataProvider<Repo> = new ProviderWithPlainRefresh({ items: [] })

@@ -9,6 +9,14 @@
       >
         Reload
       </button>
+      <button
+        type="button"
+        class="ds-btn ds-btn--ghost ds-btn--sm"
+        data-action="silent-refresh"
+        @click="refreshSilently"
+      >
+        Refresh silently
+      </button>
     </div>
   </div>
 
@@ -44,13 +52,15 @@ interface Invoice {
   id: number
   customer: string
   total: number
+  serverRead: number
 }
 
-const invoices: Invoice[] = Array.from({ length: 18 }, (_, i) => ({
+const invoices: Omit<Invoice, 'serverRead'>[] = Array.from({ length: 18 }, (_, i) => ({
   id: 1001 + i,
   customer: ['Acme', 'Globex', 'Initech', 'Umbrella'][i % 4],
   total: 120 + i * 37
 }))
+let serverReads = 0
 
 function serverDelay(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 600))
@@ -61,8 +71,9 @@ const provider = new CallbackDataProvider<Invoice>({
     await serverDelay()
     const pageSize = offset?.pageSize ?? 6
     const page = offset?.page ?? 1
+    const serverRead = ++serverReads
     return {
-      items: invoices.slice((page - 1) * pageSize, page * pageSize),
+      items: invoices.slice((page - 1) * pageSize, page * pageSize).map(invoice => ({ ...invoice, serverRead })),
       pagination: { currentPage: page, pageSize, totalItems: invoices.length }
     }
   },
@@ -74,10 +85,15 @@ function reload(): void {
   provider.refresh().catch(() => {})
 }
 
+function refreshSilently(): void {
+  provider.refresh({ silent: true }).catch(() => {})
+}
+
 const columns: Column<Invoice>[] = [
   { key: 'id', label: 'Invoice' },
   { key: 'customer', label: 'Customer' },
-  { key: 'total', label: 'Total ($)' }
+  { key: 'total', label: 'Total ($)' },
+  { key: 'serverRead', label: 'Server read no.' }
 ]
 </script>
 

@@ -1015,7 +1015,9 @@ await dataProvider.refresh()</code></pre>
           By default every load swaps the rows for a loader row. With <code>loader-mode="overlay"</code> a reload
           keeps the rows on screen and covers them with the <code>#overlay</code> slot, so the table does not
           change height while you page. The first load, which has no rows to keep, still shows the loader row, and
-          the empty state never appears before that load has finished.
+          the empty state never appears before that load has finished. "Refresh silently" calls
+          <code>provider.refresh({ silent: true })</code>: no overlay and no busy state, the rows swap when the
+          answer is there (watch the "Server read no." column). Use it for a polling timer.
         </p>
         <ExampleFrame
           file="LoadingStatesExample.vue"

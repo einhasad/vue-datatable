@@ -115,9 +115,17 @@ export interface OffsetPaginationState {
   totalPages?: number
 }
 
+export interface RefreshOptions {
+  /**
+   * Reload in the background: the rows stay, `isLoading()` stays false and a failure is not
+   * recorded as the provider's error. The result is dropped when a newer load has started meanwhile.
+   */
+  silent?: boolean
+}
+
 export interface DataProvider<T = unknown> {
   load(options?: LoadOptions): Promise<LoadResult<T>>
-  refresh(): Promise<LoadResult<T>>
+  refresh(options?: RefreshOptions): Promise<LoadResult<T>>
   isLoading(): boolean
   getCurrentItems(): T[]
   setSort(sort: SortState): void
