@@ -53,12 +53,9 @@
               :colspan="visibleColumns.length"
               class="grid-loading-cell"
             >
-              <div
-                class="grid-loader"
-                role="status"
-              >
+              <div class="grid-loader">
                 <slot name="loader">
-                  <span>Loading...</span>
+                  <span>{{ loadingText }}</span>
                 </slot>
               </div>
             </td>
@@ -169,7 +166,6 @@
       v-if="loaderMode === 'overlay'"
       class="grid-overlay"
       :class="{ 'grid-overlay--active': overlayActive }"
-      role="status"
       data-qa="grid-overlay"
     >
       <slot
@@ -179,8 +175,15 @@
         <span
           v-if="overlayActive"
           class="grid-overlay__label"
-        >Loading...</span>
+        >{{ loadingText }}</span>
       </slot>
+    </div>
+    <div
+      class="grid-status"
+      role="status"
+      :style="VISUALLY_HIDDEN"
+    >
+      {{ loaderShown ? loadingText : '' }}
     </div>
   </div>
 </template>
@@ -220,6 +223,7 @@ const props = withDefaults(defineProps<{
   loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
+  loadingText?: string
   rowOptions?: (model: T) => RowOptions
   onRowClick?: (model: T) => void
   onSort?: (field: string, order: SortOrder) => void
@@ -238,6 +242,7 @@ const props = withDefaults(defineProps<{
   loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
+  loadingText: 'Loading...',
   rowKeyField: 'id',
   rowDataQa: 'index'
 })
@@ -247,6 +252,16 @@ const emit = defineEmits<{
   expand: [item: T, ctx: { depth: number; rowKey: RowKey }]
   collapse: [item: T, ctx: { depth: number; rowKey: RowKey }]
 }>()
+
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  margin: '-1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap'
+} as const
 
 const fallbackRowKey = (item: T): RowKey | undefined => {
   if (item != null && typeof item === 'object') {
@@ -354,11 +369,11 @@ watch(
 )
 
 
-const overlayActive = computed(() => {
-  return props.loading && props.showLoader && props.loaderMode === 'overlay' && props.items.length > 0
-})
+const loaderShown = computed(() => props.loading && props.showLoader)
 
-const showsLoadingRow = computed(() => props.loading && props.showLoader && !overlayActive.value)
+const overlayActive = computed(() => loaderShown.value && props.loaderMode === 'overlay' && props.items.length > 0)
+
+const showsLoadingRow = computed(() => loaderShown.value && !overlayActive.value)
 
 const visibleColumns = computed(() => {
   return props.columns.filter(column => shouldShowColumn(column))

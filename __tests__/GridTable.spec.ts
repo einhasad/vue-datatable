@@ -473,12 +473,13 @@ describe('GridTable', () => {
     })
   })
 
-  it('announces the loader as a status region', () => {
+  it('announces the loader through the status element next to the table, not through the loading row', () => {
     const wrapper = mount(GridTable, {
       props: { columns: makeColumns(), items, loading: true, showLoader: true, rowKeyField: 'id' }
     })
 
-    expect(wrapper.find('.grid-loader').attributes('role')).toBe('status')
+    expect(wrapper.find('.grid-loader').attributes('role')).toBeUndefined()
+    expect(wrapper.find('.grid-table-wrapper > [role="status"]').text()).toBe('Loading...')
   })
 
   describe('footer placement', () => {

@@ -367,6 +367,12 @@
                 <td>Default empty-state text. Override the whole UI with the <code>#empty</code> slot. It shows only after the first load has finished; the grid root then carries <code>data-loaded="true"</code>.</td>
               </tr>
               <tr>
+                <td><code>loadingText</code></td>
+                <td><code>string</code></td>
+                <td><code>'Loading...'</code></td>
+                <td>Text of the default loader and overlay label, and what a screen reader hears when a load starts, also with your own <code>#loader</code> or <code>#overlay</code>.</td>
+              </tr>
+              <tr>
                 <td><code>autoLoad</code></td>
                 <td><code>boolean</code></td>
                 <td><code>true</code></td>
@@ -474,7 +480,7 @@
               <tr>
                 <td><code>#loader</code></td>
                 <td>—</td>
-                <td>Custom loader UI shown while loading when <code>showLoader</code> is on.</td>
+                <td>Custom loader UI shown while loading when <code>showLoader</code> is on. What is announced stays <code>loadingText</code>.</td>
               </tr>
               <tr>
                 <td><code>#error</code></td>
@@ -1045,7 +1051,9 @@ await dataProvider.refresh()</code></pre>
           change height while you page. The first load, which has no rows to keep, still shows the loader row, and
           the empty state never appears before that load has finished. "Refresh silently" calls
           <code>provider.refresh({ silent: true })</code>: no overlay and no busy state, the rows swap when the
-          answer is there (watch the "Server read no." column). Use it for a polling timer.
+          answer is there (watch the "Server read no." column). Use it for a polling timer. A screen reader hears
+          <code>loadingText</code> when a load starts: a status element that stays rendered next to the table holds it
+          while the loader or the overlay shows.
         </p>
         <ExampleFrame
           file="LoadingStatesExample.vue"

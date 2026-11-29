@@ -33,7 +33,7 @@ describe('GridTable loaderMode', () => {
     expect(wrapper.find('tr.grid-loading-row').exists()).toBe(false)
     const overlay = wrapper.find('.grid-table-wrapper > .grid-overlay')
     expect(overlay.classes()).toContain('grid-overlay--active')
-    expect(overlay.attributes('role')).toBe('status')
+    expect(overlay.attributes('role')).toBeUndefined()
     expect(overlay.attributes('data-qa')).toBe('grid-overlay')
     expect(overlay.text()).toBe('Loading...')
     expect(wrapper.find('.grid-table-wrapper').classes()).toContain('grid-table-wrapper--overlay')

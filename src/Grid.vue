@@ -51,6 +51,7 @@
         :loader-mode="loaderMode"
         :show-footer="showFooter"
         :empty-text="emptyText"
+        :loading-text="loadingText"
         :row-options="rowOptions"
         :on-row-click="props.onRowClick"
         :row-key-field="rowKeyField"
@@ -168,6 +169,7 @@ const props = withDefaults(defineProps<{
   loaderMode?: 'replace' | 'overlay'
   showFooter?: boolean
   emptyText?: string
+  loadingText?: string
   autoLoad?: boolean
   rowKeyField?: string
   /** Row identity resolver used by RowStateProvider. Falls back to item[rowKeyField]. */
@@ -184,6 +186,7 @@ const props = withDefaults(defineProps<{
   loaderMode: 'replace',
   showFooter: true,
   emptyText: 'No results found',
+  loadingText: 'Loading...',
   autoLoad: true,
   rowKeyField: 'id',
   childrenField: 'children',
