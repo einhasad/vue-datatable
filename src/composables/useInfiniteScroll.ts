@@ -151,7 +151,7 @@ export function useInfiniteScroll<T>(
   }
 
   async function fetchNextPage(): Promise<void> {
-    const mine = generation
+    const mine = ++generation
     const page = loadedPages + 1
     loadingNext.value = true
     try {

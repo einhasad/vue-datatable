@@ -483,7 +483,7 @@ const columns: Column<Product>[] = [
 
 `loadMore()`, `loadEarlier()`, `reload()` and `retry()` never reject.
 
-- **The Grid drives the first page.** It loads on mount and starts over when the sort or a filter changes; `dataProvider.refresh()` and `reload()` start over too. `dataProvider.refresh({ silent: true })` re-reads the first page in the background and replaces the list with it; it does nothing while a page is loading.
+- **The Grid drives the first page.** It loads on mount and starts over when the sort or a filter changes; `dataProvider.refresh()` and `reload()` start over too. `dataProvider.refresh({ silent: true })` re-reads the first page in the background and replaces the list with it. It does nothing while a page is loading, and a `loadMore()` that asks for a page while it is out wins: the silent result is dropped and the loaded pages stay.
 - **Rows stay while more load.** During `loadMore()` the Grid is not loading (`dataProvider.isLoading()` is `false`), so no loading row replaces the list; show `loadingMore` yourself or pass it to `ScrollPagination`.
 - **`mode: 'offset'`** needs offset pagination on the source provider (`offsetPaginationFn` for `CallbackDataProvider`). The list ends at the last page when the provider knows the total (`pagination.totalItems` or `totalPages` from `loadFn`; `ArrayDataProvider` and `ElasticSearchDataProvider` know it), otherwise when a page has fewer than `pageSize` rows.
 - **`mode: 'keyset'`** needs keyset pagination (`keysetPaginationFn`). `loadFn` returns one page, the rows after `keyset.cursor` or the first page for `null`, and the next position as `keyset: { cursor, hasNextPage }`. A provider that stores the cursor with `setKeysetPagination()` during the load works too.

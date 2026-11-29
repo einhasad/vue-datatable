@@ -611,6 +611,126 @@ describe('useInfiniteScroll: the provider it returns', () => {
     expect(ids(scroll.items.value)).toEqual(range(1, 20))
   })
 
+  describe('a next page asked for while a silent refresh is out', () => {
+    function pagedServer() {
+      const all = makeRows(50)
+      const page = (number: number): LoadResult<Row> =>
+        ({ items: all.slice((number - 1) * 10, number * 10), pagination: { totalItems: 50 } })
+      const silent = deferred<LoadResult<Row>>()
+      const fourth = deferred<LoadResult<Row>>()
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce(page(1))
+        .mockResolvedValueOnce(page(2))
+        .mockResolvedValueOnce(page(3))
+        .mockReturnValueOnce(silent.promise)
+        .mockReturnValueOnce(fourth.promise)
+        .mockResolvedValueOnce(page(5))
+      const provider = new CallbackDataProvider<Row>({ loadFn, offsetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10 })
+      const freshFirstPage: LoadResult<Row> = { items: [{ id: 99, name: 'New' }, ...all.slice(0, 9)], pagination: { totalItems: 51 } }
+      return { scroll, loadFn, silent, fourth, page, freshFirstPage }
+    }
+
+    it('keeps the loaded pages and appends the next one when the silent response arrives first', async () => {
+      const { scroll, loadFn, silent, fourth, page, freshFirstPage } = pagedServer()
+      await scroll.reload()
+      await scroll.loadMore()
+      await scroll.loadMore()
+
+      const refreshed = scroll.dataProvider.refresh({ silent: true })
+      const more = scroll.loadMore()
+      expect(loadFn.mock.calls[3][2]).toMatchObject({ page: 1 })
+      expect(loadFn.mock.calls[4][2]).toMatchObject({ page: 4 })
+      expect(scroll.loadingMore.value).toBe(true)
+
+      silent.resolve(freshFirstPage)
+      expect(ids((await refreshed).items)).toEqual([99, ...range(1, 9)])
+      expect(ids(scroll.items.value)).toEqual(range(1, 30))
+      expect(scroll.loadingMore.value).toBe(true)
+
+      fourth.resolve(page(4))
+      await more
+      expect(ids(scroll.items.value)).toEqual(range(1, 40))
+      expect(scroll.loadingMore.value).toBe(false)
+
+      await scroll.loadMore()
+      expect(loadFn.mock.calls[5][2]).toMatchObject({ page: 5 })
+      expect(ids(scroll.items.value)).toEqual(range(1, 50))
+    })
+
+    it('keeps the loaded pages when the silent response arrives after the next page', async () => {
+      const { scroll, silent, fourth, page, freshFirstPage } = pagedServer()
+      await scroll.reload()
+      await scroll.loadMore()
+      await scroll.loadMore()
+
+      const refreshed = scroll.dataProvider.refresh({ silent: true })
+      const more = scroll.loadMore()
+      fourth.resolve(page(4))
+      await more
+      silent.resolve(freshFirstPage)
+      await refreshed
+
+      expect(ids(scroll.items.value)).toEqual(range(1, 40))
+      expect(scroll.hasMore.value).toBe(true)
+    })
+
+    it('continues from the cursor of the loaded pages in keyset mode', async () => {
+      const all = makeRows(50)
+      const pageAfter = (id: number): LoadResult<Row> =>
+        ({ items: all.slice(id, id + 10), keyset: { cursor: [id + 10], hasNextPage: id + 10 < 50 } })
+      const silent = deferred<LoadResult<Row>>()
+      const fourth = deferred<LoadResult<Row>>()
+      const loadFn = vi.fn()
+        .mockResolvedValueOnce(pageAfter(0))
+        .mockResolvedValueOnce(pageAfter(10))
+        .mockResolvedValueOnce(pageAfter(20))
+        .mockReturnValueOnce(silent.promise)
+        .mockReturnValueOnce(fourth.promise)
+        .mockResolvedValueOnce(pageAfter(40))
+      const provider = new CallbackDataProvider<Row>({ loadFn, keysetPaginationFn: () => {} })
+      const scroll = useInfiniteScroll(provider, { mode: 'keyset', pageSize: 10 })
+      await scroll.reload()
+      await scroll.loadMore()
+      await scroll.loadMore()
+
+      const refreshed = scroll.dataProvider.refresh({ silent: true })
+      const more = scroll.loadMore()
+      expect(loadFn.mock.calls[3][1]).toMatchObject({ cursor: null })
+      expect(loadFn.mock.calls[4][1]).toMatchObject({ cursor: [30] })
+
+      silent.resolve(pageAfter(0))
+      await refreshed
+      fourth.resolve(pageAfter(30))
+      await more
+      expect(ids(scroll.items.value)).toEqual(range(1, 40))
+
+      await scroll.loadMore()
+      expect(loadFn.mock.calls[5][1]).toMatchObject({ cursor: [40] })
+      expect(ids(scroll.items.value)).toEqual(range(1, 50))
+    })
+
+    it('a failed next page keeps the loaded pages and its retry asks for the same page', async () => {
+      const { scroll, loadFn, silent, fourth, freshFirstPage } = pagedServer()
+      await scroll.reload()
+      await scroll.loadMore()
+      await scroll.loadMore()
+
+      const refreshed = scroll.dataProvider.refresh({ silent: true })
+      const more = scroll.loadMore()
+      silent.resolve(freshFirstPage)
+      await refreshed
+      fourth.reject(new Error('offline'))
+      await more
+
+      expect(ids(scroll.items.value)).toEqual(range(1, 30))
+      expect(scroll.error.value?.message).toBe('offline')
+
+      await scroll.retry()
+      expect(loadFn.mock.calls[5][2]).toMatchObject({ page: 4 })
+    })
+  })
+
   it('exposes hasMore and hasEarlier in the shape ScrollPagination takes', async () => {
     const { provider } = offsetServer(100)
     const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize: 10, bufferSize: 20 })
