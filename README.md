@@ -215,7 +215,7 @@ await provider.refresh()
 
 | Config | Meaning |
 |--------|---------|
-| `responseAdapter(response)` | Maps what `loadFn` resolves to (the second type argument, here `UserList`) to `{ items, pagination? }`. Without it `loadFn` must resolve to a `LoadResult`. When it throws, the load rejects. |
+| `responseAdapter(response)` | Maps what `loadFn` resolves to (the second type argument, here `UserList`) to `{ items, pagination? }`. Without it `loadFn` must resolve to a `LoadResult`: TypeScript asks for the adapter as soon as `loadFn` resolves to another shape, and at runtime a result without an `items` array rejects the load with an error that says so and leaves the rows as they were. When the adapter throws, the load rejects. |
 | `params` | Base params that are not filters (a fixed scope, `expand`, a parent id). `loadFn` receives a copy as `options.params` on every `load()` / `refresh()`; the key is left out when there are none. |
 | `dedupe` | `'tick'`: identical loads started in the same tick share one `loadFn` call (for example the Grid's first load and a `provider.refresh()` of your own in `onMounted`). `'in-flight'`: a load identical to the one still pending returns that pending promise. Off by default. |
 

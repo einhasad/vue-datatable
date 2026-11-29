@@ -159,6 +159,56 @@ describe('CallbackDataProvider: responseAdapter', () => {
   })
 })
 
+describe('CallbackDataProvider: a result without an items array', () => {
+  it('rejects the load and names the fix when loadFn resolves to an envelope and there is no responseAdapter', async () => {
+    const provider = new CallbackDataProvider<User>({
+      loadFn: vi.fn().mockResolvedValue({ result: [alice], _meta: { pagination: { totalCount: 1, pageCount: 1 } } })
+    })
+
+    await expect(provider.load()).rejects.toThrow(
+      'CallbackDataProvider: loadFn must resolve to { items: [...] }. Pass responseAdapter to map another response shape.'
+    )
+    expect(provider.getCurrentItems()).toEqual([])
+    expect(provider.isLoading()).toBe(false)
+    expect(provider.getError()?.message).toContain('responseAdapter')
+  })
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a bare array', [alice]],
+    ['items that are not an array', { items: 'alice' }],
+  ])('rejects the load when loadFn resolves to %s', async (_label, resolved) => {
+    const provider = new CallbackDataProvider<User>({ loadFn: vi.fn().mockResolvedValue(resolved) })
+
+    await expect(provider.load()).rejects.toThrow('loadFn must resolve to { items: [...] }')
+  })
+
+  it('keeps the rows and the pagination of the last good load', async () => {
+    const loadFn = vi.fn()
+      .mockResolvedValueOnce({ items: [alice, bob], pagination: { totalItems: 45 } })
+      .mockResolvedValueOnce({ rows: [alice] })
+    const provider = new CallbackDataProvider<User>({ loadFn, offsetPaginationFn: () => {} })
+    provider.setOffsetPagination({ page: 1, pageSize: 20 })
+    await provider.load()
+
+    await expect(provider.refresh()).rejects.toThrow('loadFn must resolve to { items: [...] }')
+
+    expect(provider.getCurrentItems()).toEqual([alice, bob])
+    expect(provider.getOffsetPagination()).toEqual({ page: 1, pageSize: 20, totalItems: 45 })
+  })
+
+  it('rejects the load and names the adapter when responseAdapter returns no items array', async () => {
+    const provider = new CallbackDataProvider<User, Envelope>({
+      loadFn: () => Promise.resolve({ result: [alice], _meta: { pagination: { totalCount: 1, pageCount: 1 } } }),
+      responseAdapter: response => ({ rows: response.result }) as unknown as LoadResult<User>
+    })
+
+    await expect(provider.load()).rejects.toThrow('CallbackDataProvider: responseAdapter must return { items: [...] }.')
+    expect(provider.getCurrentItems()).toEqual([])
+  })
+})
+
 describe('CallbackDataProvider: dedupe', () => {
   it('calls loadFn for every load by default', async () => {
     const loadFn = vi.fn().mockResolvedValue({ items: [alice] })

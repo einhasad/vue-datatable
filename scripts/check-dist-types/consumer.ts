@@ -11,6 +11,8 @@ import {
   useGridDataProvider,
   useGridState,
   useInfiniteScroll,
+  type CallbackDataProviderConfig,
+  type CallbackLoadFn,
   type Column,
   type DataProvider,
   type ElasticCompositePagination,
@@ -127,6 +129,39 @@ export const plainProvider: DataProvider<Repo> = new CallbackDataProvider<Repo>(
 
 // @ts-expect-error without a responseAdapter loadFn must resolve to a LoadResult
 export const envelopeWithoutAdapter = new CallbackDataProvider<Repo>({ loadFn: (): Promise<RepoEnvelope> => Promise.resolve({ data: [], total: 0 }) })
+
+// @ts-expect-error an envelope given as the second type argument needs a responseAdapter
+export const typedEnvelopeWithoutAdapter = new CallbackDataProvider<Repo, RepoEnvelope>({ loadFn: () => Promise.resolve({ data: [], total: 0 }) })
+
+// @ts-expect-error an envelope inferred from loadFn needs a responseAdapter
+export const inferredEnvelopeWithoutAdapter = new CallbackDataProvider({ loadFn: (): Promise<RepoEnvelope> => Promise.resolve({ data: [], total: 0 }) })
+
+export const typedEnvelopeProvider: DataProvider<Repo> = new CallbackDataProvider<Repo, RepoEnvelope>({
+  loadFn: () => Promise.resolve({ data: [], total: 0 }),
+  responseAdapter: (response) => ({ items: response.data, pagination: { totalItems: response.total } })
+})
+
+export const rowsInferredFromLoadFn: Repo[] = new CallbackDataProvider({
+  loadFn: () => Promise.resolve({ items: [] as Repo[], pagination: { totalItems: 0 } })
+}).getCurrentItems()
+
+class EnvelopeProvider<T> extends CallbackDataProvider<T, unknown> {
+  constructor(list: () => Promise<unknown>) {
+    super({ loadFn: list, responseAdapter: (response) => ({ items: response as T[] }) })
+  }
+}
+
+export const subclassedProvider: DataProvider<Repo> = new EnvelopeProvider<Repo>(() => Promise.resolve([]))
+
+function providerOf<T>(loadFn: CallbackLoadFn<T>): CallbackDataProvider<T> {
+  return new CallbackDataProvider<T>({ loadFn })
+}
+
+export const wrappedProvider: DataProvider<Repo> = providerOf<Repo>(() => Promise.resolve({ items: [] }))
+
+const sharedConfig: CallbackDataProviderConfig<Repo> = { loadFn: () => Promise.resolve({ items: [] }) }
+
+export const configuredProvider: CallbackDataProvider<Repo> = new CallbackDataProvider(sharedConfig)
 
 export const queryParams: Record<string, FilterValue> = toQueryParams(state, {
   exclude: ['q'],

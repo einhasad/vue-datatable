@@ -26,6 +26,10 @@ export type CallbackResponseAdapter<T, R> = (response: R) => LoadResult<T>
 
 export type CallbackDedupe = 'tick' | 'in-flight'
 
+function isLoadResult<T>(value: unknown): value is LoadResult<T> {
+  return typeof value === 'object' && value !== null && Array.isArray((value as { items?: unknown }).items)
+}
+
 export type CallbackSortFn = (sort: SortState) => void
 export type CallbackKeysetPaginationFn = (state: KeysetPaginationState) => void
 export type CallbackOffsetPaginationFn = (state: OffsetPaginationState) => void
@@ -39,8 +43,8 @@ export interface CallbackDataProviderConfig<T = unknown, R = LoadResult<T>> exte
    */
   loadFn: CallbackLoadFn<T, R>
   /**
-   * Optional: maps what `loadFn` resolves to (a server envelope) to items and pagination.
-   * Without it `loadFn` must resolve to a `LoadResult`.
+   * Maps what `loadFn` resolves to (a server envelope) to items and pagination.
+   * Required when `loadFn` does not resolve to a `LoadResult`.
    */
   responseAdapter?: CallbackResponseAdapter<T, R>
   /** Optional: base params handed to `loadFn` as `options.params` on every load. Replace them with `setParams()`. */
@@ -91,8 +95,10 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
   private sharedLoad: { key: string, requestId: number, result: Promise<LoadResult<T>> } | null = null
   private visibleLoad: Promise<LoadResult<T>> | null = null
 
-  constructor(config: CallbackDataProviderConfig<T, R>) {
-    this.config = config
+  constructor(config: CallbackDataProviderConfig<T, R> & { responseAdapter: CallbackResponseAdapter<T, R> })
+  constructor(config: CallbackDataProviderConfig<T, LoadResult<T>>)
+  constructor(config: CallbackDataProviderConfig<T, R> | CallbackDataProviderConfig<T, LoadResult<T>>) {
+    this.config = config as CallbackDataProviderConfig<T, R>
     this.stateProvider = config.stateProvider ?? new InMemoryStateProvider()
     this.params = { ...config.params }
   }
@@ -131,9 +137,7 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
         this.keysetState.value,
         this.offsetState.value
       )
-      const result = this.config.responseAdapter
-        ? this.config.responseAdapter(response)
-        : response as unknown as LoadResult<T>
+      const result = this.loadResultOf(response)
       if (requestId === this.latestRequestId) {
         this.items.value = result.items
         this.applyReturnedPagination(result.pagination, result.items.length)
@@ -149,6 +153,15 @@ export class CallbackDataProvider<T = unknown, R = LoadResult<T>> implements Dat
         this.loading.value = false
       }
     }
+  }
+
+  private loadResultOf(response: R): LoadResult<T> {
+    const adapt = this.config.responseAdapter
+    const result: unknown = adapt ? adapt(response) : response
+    if (isLoadResult<T>(result)) return result
+    throw new Error(adapt
+      ? 'CallbackDataProvider: responseAdapter must return { items: [...] }.'
+      : 'CallbackDataProvider: loadFn must resolve to { items: [...] }. Pass responseAdapter to map another response shape.')
   }
 
   private share(shared: NonNullable<typeof this.sharedLoad>): void {
