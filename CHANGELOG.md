@@ -53,7 +53,7 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
   - With `compositeCursors` set, requests with the same body that start in the same tick are sent once, so a page change inside a Grid costs one request.
   - Type `ElasticCompositePagination` is exported. Replace code that wrote `after` into the aggregation config with `setAggregations()`.
 - `ElasticSearchDataProvider` option `rows: (response) => T[]` builds the rows from a response, for example from aggregation buckets. Default: the `_source` of every hit, as before.
-- `ElasticSearchDataProvider.aggregation(response, name)` (static) and `getAggregation(name)` (last response) return one aggregation without the `filter` wrapper a post filter adds. `getAggregations()` and `getAggregation()` are reactive now, so a computed or a watcher over them updates when a response arrives.
+- `ElasticSearchDataProvider.aggregation(response, name)` (static) and `getAggregation(name)` (last response) return one aggregation without the `filter` wrapper a post filter adds. Only the wrapper the provider added to that request is removed, so an aggregation named `value` or `buckets` and a `filter` aggregation of your own come back whole. `getAggregations()` and `getAggregation()` are reactive now, so a computed or a watcher over them updates when a response arrives.
 - `ElasticSearchDataProvider` turns state-provider filters into query clauses:
   - `clauses: Record<string, (value) => clause>` in the config, `registerClause(name, builder)` and `unregisterClause(name)`. A filter with a value and a builder under its name adds the returned clause to every request.
   - `alwaysFilters: unknown[]` are clauses for every request.

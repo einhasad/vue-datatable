@@ -97,7 +97,23 @@ interface RequestedState {
   cursors: string
 }
 
+interface BuiltRequest {
+  query: ElasticQuery
+  aggregationsInPostFilter: ReadonlySet<string>
+}
+
 const ELASTIC_COMPOSITE_SIZE = 10
+
+const wrappedByProvider = new WeakMap<object, ReadonlySet<string>>()
+
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null
+}
+
+function isFilterBucketAround(result: Record<string, unknown>, name: string): boolean {
+  const inner = result[name]
+  return typeof result.doc_count === 'number' && isObject(inner) && !Array.isArray(inner)
+}
 
 function compositeCursorKey(aggregation: string): string {
   return `after-${aggregation}`
@@ -345,10 +361,11 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
     return sent.response
   }
 
-  private buildQuery(options: LoadOptions = { sortOrder: null }): ElasticQuery {
+  private buildRequest(options: LoadOptions = { sortOrder: null }): BuiltRequest {
     const clauses = this.filterClauses()
     const postFilter = this.requestPostFilter(clauses)
     const aggregations = this.requestAggregations()
+    const aggregationsInPostFilter = new Set<string>()
     const query: ElasticQuery = {
       query: this.requestQuery(clauses),
       size: this.pageSize,
@@ -381,6 +398,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
               filter: postFilter,
               aggs: { [key]: agg }
             }
+            aggregationsInPostFilter.add(key)
           }
         }
         query.aggs = filteredAggs
@@ -397,7 +415,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       query.track_total_hits = true
     }
 
-    return query
+    return { query, aggregationsInPostFilter }
   }
 
   private buildSort(options: LoadOptions = { sortOrder: null }): unknown[] {
@@ -443,7 +461,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
       this.dropStaleCompositeCursors()
       this.beforeLoad?.(this)
 
-      const query = this.buildQuery(options)
+      const { query, aggregationsInPostFilter } = this.buildRequest(options)
 
       const requestData = this.esIndex
         ? { index: this.esIndex, body: query }
@@ -451,6 +469,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
       const rawResponse = await this.sendOncePerTick(requestData)
       const response = this.responseAdapter.adapt<T>(rawResponse)
+      if (isObject(response.aggregations)) wrappedByProvider.set(response.aggregations, aggregationsInPostFilter)
 
       const items = this.rowsOf(response)
       if (requestId === this.latestRequestId) {
@@ -547,7 +566,7 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
   }
 
   getRequestBody(): unknown {
-    const query = this.buildQuery()
+    const { query } = this.buildRequest()
     return this.esIndex
       ? { index: this.esIndex, body: query }
       : query
@@ -647,10 +666,16 @@ export class ElasticSearchDataProvider<T = unknown> implements DataProvider<T> {
 
   /**
    * One aggregation of a response, without the `filter` wrapper the provider adds for a post filter.
+   * For a response this provider loaded it removes exactly the wrappers of that request; in any other
+   * response it removes a filter bucket (`doc_count` next to an object under the aggregation's own name).
    */
   static aggregation<R = unknown>(response: Pick<ElasticResponse, 'aggregations'>, name: string): R | undefined {
-    const result = response.aggregations?.[name] as Record<string, unknown> | undefined
-    return (result?.[name] ?? result) as R | undefined
+    const aggregations = response.aggregations
+    const result = aggregations?.[name] as Record<string, unknown> | undefined
+    if (!aggregations || result == null) return result as R | undefined
+    const inPostFilter = wrappedByProvider.get(aggregations)
+    const wrapped = inPostFilter ? inPostFilter.has(name) : isFilterBucketAround(result, name)
+    return (wrapped ? result[name] ?? result : result) as R
   }
 
   // Static query builder helpers

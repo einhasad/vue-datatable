@@ -415,6 +415,119 @@ describe('ElasticSearchDataProvider: getAggregation', () => {
     expect(provider.getAggregation('by_part')).toBe(inner)
   })
 
+  describe('an aggregation named like a key of its own result', () => {
+    const noHits = { total: { value: 0, relation: 'eq' }, hits: [] }
+    const results: Record<string, Record<string, unknown>> = {
+      value: { value: 12.5 },
+      buckets: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [{ key: 'a', doc_count: 2 }] },
+      doc_count: { doc_count: 7 },
+      after_key: { after_key: { part: 'b' }, buckets: [{ key: { part: 'b' }, doc_count: 1 }] },
+    }
+    const names = Object.keys(results)
+
+    function metrics(config: Partial<ElasticsearchDataProviderConfig<Doc>> = {}) {
+      return setup({
+        compositeCursors: [],
+        aggregations: {
+          value: { avg: { field: 'price' } },
+          buckets: { terms: { field: 'part' } },
+          doc_count: { filter: { term: { open: true } } },
+          after_key: byPart(),
+        },
+        ...config,
+      })
+    }
+
+    it('is returned whole when the request had no post filter', async () => {
+      const { provider, httpClient } = metrics()
+      httpClient.mockResolvedValue({ hits: noHits, aggregations: results })
+
+      await provider.load()
+
+      expect(names.map(name => provider.getAggregation(name))).toEqual(names.map(name => results[name]))
+    })
+
+    it('is returned whole by the static helper inside rows()', async () => {
+      const seen: unknown[] = []
+      const { provider, httpClient } = metrics({
+        rows: (response) => {
+          seen.push(...names.map(name => ElasticSearchDataProvider.aggregation(response, name)))
+          return []
+        },
+      })
+      httpClient.mockResolvedValue({ hits: noHits, aggregations: results })
+
+      await provider.load()
+
+      expect(seen).toEqual(names.map(name => results[name]))
+    })
+
+    it('is unwrapped when the provider wrapped it in its post filter', async () => {
+      const wrappedNames = ['value', 'buckets', 'after_key']
+      const { provider, httpClient, sentBody } = metrics()
+      provider.setPostFilter({ term: { deleted: false } })
+      httpClient.mockResolvedValue({
+        hits: noHits,
+        aggregations: Object.fromEntries(wrappedNames.map(name => [name, { doc_count: 9, [name]: results[name] }])),
+      })
+
+      await provider.load()
+
+      expect(sentBody().aggs?.value).toEqual({ filter: { term: { deleted: false } }, aggs: { value: { avg: { field: 'price' } } } })
+      expect(wrappedNames.map(name => provider.getAggregation(name))).toEqual(wrappedNames.map(name => results[name]))
+    })
+  })
+
+  it('returns a filter aggregation of your own whole, also when its sub-aggregation has the same name', async () => {
+    const ownFilter = { filter: { term: { open: true } }, aggs: { open_parts: { terms: { field: 'part' } } } }
+    const { provider, httpClient } = setup({ compositeCursors: [], aggregations: { open_parts: ownFilter } })
+    const result = { doc_count: 4, open_parts: { buckets: [{ key: 'a', doc_count: 4 }] } }
+    httpClient.mockResolvedValue({ hits: { total: { value: 0, relation: 'eq' }, hits: [] }, aggregations: { open_parts: result } })
+
+    await provider.load()
+
+    expect(provider.getAggregation('open_parts')).toBe(result)
+  })
+
+  it('returns a global aggregation whole next to a post filter', async () => {
+    const { provider, httpClient, sentBody } = setup({
+      compositeCursors: [],
+      aggregations: { all: { global: {}, aggs: { all: { value_count: { field: 'id' } } } }, by_part: byPart() },
+    })
+    provider.setPostFilter({ term: { deleted: false } })
+    const all = { doc_count: 50, all: { value: 50 } }
+    const inner = bucketsResponse(['a']).aggregations?.by_part
+    httpClient.mockResolvedValue({
+      hits: { total: { value: 0, relation: 'eq' }, hits: [] },
+      aggregations: { all, by_part: { doc_count: 9, by_part: inner } },
+    })
+
+    await provider.load()
+
+    expect(sentBody().aggs?.all).toEqual({ global: {}, aggs: { all: { value_count: { field: 'id' } } } })
+    expect(provider.getAggregation('all')).toBe(all)
+    expect(provider.getAggregation('by_part')).toBe(inner)
+  })
+
+  it('returns the aggregation as it is when the server did not answer with the wrapper', async () => {
+    const { provider, httpClient } = setup()
+    provider.setPostFilter({ term: { deleted: false } })
+    const flat = bucketsResponse(['a', 'b']).aggregations?.by_part
+    httpClient.mockResolvedValue({ hits: { total: { value: 0, relation: 'eq' }, hits: [] }, aggregations: { by_part: flat } })
+
+    await provider.load()
+
+    expect(provider.getAggregation('by_part')).toBe(flat)
+  })
+
+  it('loads a response whose aggregations value is not an object', async () => {
+    const { provider, httpClient } = setup()
+    httpClient.mockResolvedValue({ hits: { total: { value: 0, relation: 'eq' }, hits: [] }, aggregations: 'none' })
+
+    await expect(provider.load()).resolves.toEqual({ items: [] })
+    expect(provider.getAggregation('by_part')).toBeUndefined()
+  })
+
   it('is reactive, like getAggregations', async () => {
     const { provider } = setup()
     const bucketCount = computed(() => provider.getAggregation<{ buckets: unknown[] }>('by_part')?.buckets.length ?? 0)
@@ -473,6 +586,16 @@ describe('ElasticSearchDataProvider: rows from buckets', () => {
     expect(ElasticSearchDataProvider.aggregation({ aggregations: { by_part: { doc_count: 3, by_part: inner } } }, 'by_part')).toBe(inner)
     expect(ElasticSearchDataProvider.aggregation({ aggregations: { by_part: inner } }, 'other')).toBeUndefined()
     expect(ElasticSearchDataProvider.aggregation({}, 'by_part')).toBeUndefined()
+  })
+
+  it.each([
+    ['value', { value: 12.5 }],
+    ['buckets', { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [{ key: 'a', doc_count: 2 }] }],
+    ['doc_count', { doc_count: 7 }],
+    ['after_key', { after_key: { part: 'b' }, buckets: [] }],
+    ['hits', { doc_count: 3, hits: [{ _id: '1' }] }],
+  ])('aggregation() of a response the provider did not load returns "%s" whole: only a filter bucket is unwrapped', (name, result) => {
+    expect(ElasticSearchDataProvider.aggregation({ aggregations: { [name]: result } }, name)).toBe(result)
   })
 
   it('asks for no hits with pageSize 0 and reports no pages', async () => {
