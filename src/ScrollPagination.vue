@@ -31,6 +31,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { nearestScrollableAncestor } from './scrollRoot'
 
 export interface ScrollPaginationInfo {
   hasMore: () => boolean
@@ -41,9 +42,13 @@ const props = withDefaults(defineProps<{
   pagination: ScrollPaginationInfo | null
   loading?: boolean
   position?: 'top' | 'bottom'
+  root?: HTMLElement | 'auto' | null
+  rootMargin?: string
 }>(), {
   loading: false,
-  position: 'bottom'
+  position: 'bottom',
+  root: null,
+  rootMargin: '100px'
 })
 
 const emit = defineEmits<{
@@ -73,9 +78,16 @@ function handleIntersection(entries: IntersectionObserverEntry[]): void {
   }
 }
 
+function observedRoot(sentinel: HTMLElement): Element | null {
+  return props.root === 'auto' ? nearestScrollableAncestor(sentinel) : props.root
+}
+
 function attach(): void {
   if (!sentinelRef.value || observer) return
-  observer = new IntersectionObserver(handleIntersection, { rootMargin: '100px' })
+  observer = new IntersectionObserver(handleIntersection, {
+    root: observedRoot(sentinelRef.value),
+    rootMargin: props.rootMargin
+  })
   observer.observe(sentinelRef.value)
 }
 
@@ -90,9 +102,9 @@ function detach(): void {
 // — critical for position="top", which only shows the sentinel after the
 // window has slid forward.
 onMounted(attach)
-watch(sentinelRef, (el) => {
+watch([sentinelRef, () => props.root, () => props.rootMargin], () => {
   detach()
-  if (el) attach()
+  attach()
 })
 watch(() => props.loading, (loading) => {
   if (loading || !observer || !sentinelRef.value) return

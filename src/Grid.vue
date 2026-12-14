@@ -63,6 +63,7 @@
         :row-state-provider="rowStateProvider"
         :filter-components="filterComponents"
         :row-data-qa="rowDataQa"
+        :sticky-header="stickyHeader"
         @expand="(item, ctx) => emit('expand', item, ctx)"
         @collapse="(item, ctx) => emit('collapse', item, ctx)"
       >
@@ -181,6 +182,8 @@ const props = withDefaults(defineProps<{
   isExpandable?: (item: T, depth: number) => boolean
   filterComponents?: FilterComponents
   rowDataQa?: 'index' | 'key'
+  /** Keeps the header row at the top of the scroll box the grid is in. */
+  stickyHeader?: boolean
 }>(), {
   showLoader: true,
   loaderMode: 'replace',
@@ -191,6 +194,7 @@ const props = withDefaults(defineProps<{
   rowKeyField: 'id',
   childrenField: 'children',
   rowDataQa: 'index',
+  stickyHeader: false,
 })
 
 const emit = defineEmits<{

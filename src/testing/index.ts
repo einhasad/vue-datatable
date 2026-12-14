@@ -43,12 +43,13 @@ interface ObserverRecord {
 const observers = new Set<ObserverRecord>()
 
 class TriggerableIntersectionObserver {
-  readonly root = null
+  readonly root: Element | Document | null
   readonly rootMargin: string
   readonly thresholds: readonly number[] = [0]
   private readonly record: ObserverRecord
 
   constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit = {}) {
+    this.root = options.root ?? null
     this.rootMargin = options.rootMargin ?? '0px'
     this.record = { observer: this as unknown as IntersectionObserver, callback, elements: new Set() }
     observers.add(this.record)
@@ -115,6 +116,16 @@ export function triggerIntersection(target: Element, isIntersecting: boolean = t
     callback(entries, observer)
   }
   return notified
+}
+
+/**
+ * The observers that watch `target` or an element inside it, oldest first. Read `root` and `rootMargin`
+ * of one to check what a `ScrollPagination` observes against.
+ */
+export function intersectionObserversOf(target: Element): IntersectionObserver[] {
+  return [...observers]
+    .filter(({ elements }) => [...elements].some(element => element === target || target.contains(element)))
+    .map(({ observer }) => observer)
 }
 
 /**

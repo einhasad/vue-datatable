@@ -41,9 +41,10 @@
   >
     <ScrollPagination
       position="top"
+      root="auto"
       :pagination="pagination"
       :loading="busy"
-      @load-earlier="keepRowsInPlace(loadEarlier)"
+      @load-earlier="loadEarlier"
     >
       <template #loading-text>
         Loading earlier products...
@@ -52,11 +53,14 @@
     <Grid
       :data-provider="dataProvider"
       :columns="productColumns"
+      loader-mode="overlay"
+      sticky-header
     />
     <ScrollPagination
+      root="auto"
       :pagination="pagination"
       :loading="busy"
-      @load-more="keepRowsInPlace(loadMore)"
+      @load-more="loadMore"
     >
       <template #loading-text>
         Loading more products...
@@ -69,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CallbackDataProvider,
@@ -78,6 +82,7 @@ import {
   ScrollPagination,
   useFilterField,
   useInfiniteScroll,
+  useScrollAnchor,
   type Column
 } from '@einhasad-vue/datatable-vue'
 import { createProductCatalog, type Product } from '../data/products'
@@ -102,9 +107,9 @@ const productProvider = new CallbackDataProvider<Product>({
   offsetPaginationFn: () => {}
 })
 
-const { dataProvider, pagination, loading, loadingMore, loadMore, loadEarlier, skipped } = useInfiniteScroll(
+const { dataProvider, items, pagination, loading, loadingMore, loadMore, loadEarlier } = useInfiniteScroll(
   productProvider,
-  { mode: 'offset', pageSize: PAGE_SIZE, bufferSize: BUFFER_SIZE }
+  { mode: 'offset', pageSize: PAGE_SIZE, bufferSize: BUFFER_SIZE, rowKey: (product) => product.id }
 )
 
 const busy = computed(() => loading.value || loadingMore.value)
@@ -112,24 +117,7 @@ const matchingCount = computed(() => productProvider.getOffsetPagination()?.tota
 
 const containerRef = ref<HTMLElement | null>(null)
 
-watch(loading, (startsOver) => {
-  if (startsOver && containerRef.value) containerRef.value.scrollTop = 0
-})
-
-async function keepRowsInPlace(move: () => Promise<void>): Promise<void> {
-  const container = containerRef.value
-  const scrollTopBefore = container?.scrollTop ?? 0
-  const rowHeight = container?.querySelector('.grid-row')?.getBoundingClientRect().height ?? 0
-  const skippedBefore = skipped.value
-
-  await move()
-  await nextTick()
-
-  const rowsMoved = skipped.value - skippedBefore
-  if (container && rowsMoved !== 0) {
-    container.scrollTop = scrollTopBefore - rowsMoved * rowHeight
-  }
-}
+useScrollAnchor(containerRef, { rows: items, resetOn: loading })
 
 const { localValue: searchTerm, commit: commitSearch } = useFilterField({ stateProvider, filterName: 'q' })
 let searchTimer: ReturnType<typeof setTimeout> | undefined

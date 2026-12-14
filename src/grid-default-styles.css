@@ -271,6 +271,25 @@
   position: relative;
 }
 
+.grid-table-wrapper--sticky-header {
+  overflow: visible;
+}
+
+.grid-table-wrapper--sticky-header > .grid-table > thead {
+  position: sticky;
+  top: var(--grid-sticky-header-top, 0);
+  z-index: 1;
+  background-color: var(--grid-header-bg);
+}
+
+.grid-table-wrapper--sticky-header > .grid-table > thead > tr:last-child > * {
+  box-shadow: inset 0 -1px 0 var(--grid-border-color);
+}
+
+.grid-table-wrapper--sticky-header > .grid-overlay--active {
+  z-index: 2;
+}
+
 .grid-overlay {
   display: none;
 }

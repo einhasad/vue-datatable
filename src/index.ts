@@ -74,6 +74,8 @@ export { useRowSelection } from './composables/useRowSelection'
 export type { UseRowSelectionOptions, UseRowSelectionReturn } from './composables/useRowSelection'
 export { useInfiniteScroll } from './composables/useInfiniteScroll'
 export type { UseInfiniteScrollOptions, UseInfiniteScrollReturn } from './composables/useInfiniteScroll'
+export { useScrollAnchor } from './composables/useScrollAnchor'
+export type { ScrollAnchor, UseScrollAnchorOptions, UseScrollAnchorReturn } from './composables/useScrollAnchor'
 export { selectionColumn } from './selectionColumn'
 export type { SelectionColumnOptions } from './selectionColumn'
 

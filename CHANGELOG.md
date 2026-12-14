@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch version.
 
+## [Unreleased]
+
+## [0.7.0] - 2026-12-14
+
+### Added
+- `ScrollPagination` props `root` (`HTMLElement | 'auto' | null`, default `null`) and `rootMargin` (default `'100px'`). Inside a scroll box the 100px prefetch had no effect, because the margin extended the viewport, not the box: the next page started loading only when the sentinel was already visible. Pass `root="auto"` (the nearest ancestor with `overflow-y: auto | scroll | overlay`) or the box element. The default is unchanged.
+- `useInfiniteScroll` option `silentRefresh: 'first-page' | 'loaded-pages'`. With `'loaded-pages'`, `dataProvider.refresh({ silent: true })` fetches every loaded page again (in parallel in offset mode, one after another in keyset mode) and replaces the list at once; a failure keeps the rows, sets `error` and waits for `retry()`, and the refresh is dropped when a newer load starts. The default `'first-page'` behaves as before.
+- `useInfiniteScroll` option `rowKey` and the returned `dropped`: rows already in the list are left out when a page arrives (offset paging repeats rows when rows are inserted on the server), and a page of only such rows is followed by the next one. `UseInfiniteScrollOptions` takes the row type as an optional type argument for it.
+- `useScrollAnchor(box, { rows, resetOn, rowSelector })` keeps the first visible row in place when rows leave or come back at the top or are refreshed (needed in Safari, which has no `overflow-anchor`), and scrolls the box to the top when the list starts over. Types `ScrollAnchor`, `UseScrollAnchorOptions`, `UseScrollAnchorReturn` are exported.
+- `stickyHeader` prop on `Grid` and `GridTable` (class `grid-table-wrapper--sticky-header`, optional custom property `--grid-sticky-header-top`).
+- Test helper `intersectionObserversOf(target)` in `@einhasad-vue/datatable-vue/testing`; the mock observer keeps the `root` it was created with.
+
 ## [0.6.0] - 2026-11-29
 
 ### Security

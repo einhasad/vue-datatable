@@ -3,7 +3,7 @@ import type { DataProvider, KeysetPosition, LoadOptions, LoadResult, RefreshOpti
 import type { ScrollPaginationInfo } from '../ScrollPagination.vue'
 import { toError } from '../providers/loadError'
 
-export interface UseInfiniteScrollOptions {
+export interface UseInfiniteScrollOptions<T = unknown> {
   /**
    * How the source provider pages. `'offset'`: page numbers through `setOffsetPagination()`.
    * `'keyset'`: a cursor through `setKeysetPagination()`; every load returns one page and the next cursor.
@@ -16,6 +16,17 @@ export interface UseInfiniteScrollOptions {
    * and `loadEarlier()` brings them back. Raised to `pageSize` when smaller. Default: no limit.
    */
   bufferSize?: number
+  /**
+   * What `dataProvider.refresh({ silent: true })` reads again. `'first-page'` (default): page 1 replaces the list.
+   * `'loaded-pages'`: every loaded page is fetched again (in parallel in offset mode, one after another in
+   * keyset mode) and replaces the list at once; a failure keeps the rows and sets `error`.
+   */
+  silentRefresh?: 'first-page' | 'loaded-pages'
+  /**
+   * Identity of a row. When set, a loaded page leaves out the rows whose key is already in the list and
+   * `dropped` counts them; a page that brings only such rows is followed by the next one.
+   */
+  rowKey?: (row: T) => PropertyKey
 }
 
 export interface UseInfiniteScrollReturn<T> {
@@ -41,11 +52,13 @@ export interface UseInfiniteScrollReturn<T> {
   error: ComputedRef<Error | null>
   /** Loaded rows above `items` that `bufferSize` has dropped. */
   skipped: ComputedRef<number>
+  /** Rows that `rowKey` left out as already loaded since the list started over. Always 0 without `rowKey`. */
+  dropped: ComputedRef<number>
   /** `hasMore` / `hasEarlier` in the shape `<ScrollPagination :pagination>` takes. */
   pagination: ScrollPaginationInfo
 }
 
-type FailedStep = 'reload' | 'more'
+type FailedStep = 'reload' | 'more' | 'refresh'
 
 const FIRST_PAGE: KeysetPosition = { cursor: null, hasNextPage: false }
 
@@ -55,10 +68,11 @@ function settled(promise: Promise<unknown>): Promise<void> {
 
 export function useInfiniteScroll<T>(
   provider: DataProvider<T>,
-  options: UseInfiniteScrollOptions
+  options: UseInfiniteScrollOptions<T>
 ): UseInfiniteScrollReturn<T> {
-  const { mode, pageSize } = options
+  const { mode, pageSize, rowKey } = options
   const bufferSize = Math.max(options.bufferSize ?? Infinity, pageSize)
+  const refreshesLoadedPages = options.silentRefresh === 'loaded-pages'
 
   const rows = shallowRef<T[]>([])
   const windowStart = ref(0)
@@ -67,6 +81,7 @@ export function useInfiniteScroll<T>(
   const loadingFirst = ref(false)
   const loadingNext = ref(false)
   const lastError = shallowRef<Error | null>(null)
+  const droppedRows = ref(0)
 
   let generation = 0
   let loadedPages = 0
@@ -81,6 +96,20 @@ export function useInfiniteScroll<T>(
   function showLatest(count: number): void {
     windowEnd.value = Math.min(windowEnd.value + count, rows.value.length)
     windowStart.value = Math.max(0, windowEnd.value - bufferSize)
+  }
+
+  function keysOf(loaded: T[]): Set<PropertyKey> {
+    return rowKey ? new Set(loaded.map(rowKey)) : new Set()
+  }
+
+  function unseen(known: Set<PropertyKey>, incoming: T[]): T[] {
+    if (!rowKey) return incoming
+    return incoming.filter((row) => {
+      const key = rowKey(row)
+      if (known.has(key)) return false
+      known.add(key)
+      return true
+    })
   }
 
   function aimAt(page: number, position: KeysetPosition): void {
@@ -124,9 +153,11 @@ export function useInfiniteScroll<T>(
       aimAt(1, FIRST_PAGE)
       const result = await load()
       if (mine === generation) {
-        accept(1, result, result.items)
+        const firstRows = unseen(new Set(), result.items)
+        droppedRows.value = result.items.length - firstRows.length
+        accept(1, result, firstRows)
         windowStart.value = 0
-        windowEnd.value = Math.min(result.items.length, bufferSize)
+        windowEnd.value = Math.min(firstRows.length, bufferSize)
       }
       return result
     } catch (reason) {
@@ -143,22 +174,71 @@ export function useInfiniteScroll<T>(
     return reloading
   }
 
+  function refetchOffsetPages(count: number): Promise<LoadResult<T>[]> {
+    return Promise.all(Array.from({ length: count }, (_, index) => {
+      aimAt(index + 1, FIRST_PAGE)
+      return provider.refresh({ silent: true })
+    }))
+  }
+
+  async function refetchKeysetPages(count: number, isCurrent: () => boolean): Promise<LoadResult<T>[]> {
+    const results: LoadResult<T>[] = []
+    let position = FIRST_PAGE
+    for (let page = 1; page <= count && isCurrent(); page++) {
+      aimAt(page, position)
+      const result = await provider.refresh({ silent: true })
+      results.push(result)
+      position = positionAfter(page, result)
+      if (!position.hasNextPage) break
+    }
+    return results
+  }
+
+  async function refreshLoadedPages(): Promise<LoadResult<T>> {
+    const mine = ++generation
+    const isCurrent = (): boolean => mine === generation
+    try {
+      const results = mode === 'offset'
+        ? await refetchOffsetPages(loadedPages)
+        : await refetchKeysetPages(loadedPages, isCurrent)
+      if (!isCurrent()) return { items: items.value }
+      const fetched = results.flatMap(result => result.items)
+      const refreshed = unseen(new Set(), fetched)
+      const shown = windowEnd.value - windowStart.value
+      droppedRows.value = fetched.length - refreshed.length
+      accept(results.length, results[results.length - 1], refreshed)
+      windowEnd.value = Math.min(refreshed.length, windowStart.value + shown)
+      windowStart.value = Math.max(0, Math.min(windowStart.value, windowEnd.value - shown))
+      return { items: items.value }
+    } catch (reason) {
+      if (isCurrent()) fail('refresh', reason)
+      throw reason
+    }
+  }
+
   function refresh(refreshOptions?: RefreshOptions): Promise<LoadResult<T>> {
     if (!refreshOptions?.silent) return loadFirstPage()
     if (loadingFirst.value && runningReload) return runningReload
     if (loadingNext.value) return Promise.resolve({ items: items.value })
+    if (refreshesLoadedPages && loadedPages > 0) return refreshLoadedPages()
     return startOver(() => provider.refresh({ silent: true }), true)
   }
 
   async function fetchNextPage(): Promise<void> {
     const mine = ++generation
-    const page = loadedPages + 1
     loadingNext.value = true
     try {
-      aimAt(page, nextPosition)
-      const result = await provider.load()
-      if (mine !== generation) return
-      accept(page, result, [...rows.value, ...result.items])
+      let onlyKnownRows = false
+      do {
+        const page = loadedPages + 1
+        aimAt(page, nextPosition)
+        const result = await provider.load()
+        if (mine !== generation) return
+        const fresh = unseen(keysOf(rows.value), result.items)
+        droppedRows.value += result.items.length - fresh.length
+        accept(page, result, [...rows.value, ...fresh])
+        onlyKnownRows = result.items.length > 0 && fresh.length === 0
+      } while (onlyKnownRows && moreOnServer.value)
       showLatest(pageSize)
     } catch (reason) {
       if (mine !== generation) return
@@ -192,6 +272,7 @@ export function useInfiniteScroll<T>(
   function repeatFailedStep(): Promise<void> {
     if (failedStep === 'reload') return loadFirstPage().then(() => {})
     if (failedStep === 'more') return nextPage()
+    if (failedStep === 'refresh') return refreshLoadedPages().then(() => {})
     return Promise.resolve()
   }
 
@@ -235,6 +316,7 @@ export function useInfiniteScroll<T>(
     loadingMore: computed(() => loadingNext.value),
     error: computed(() => lastError.value),
     skipped: computed(() => windowStart.value),
+    dropped: computed(() => droppedRows.value),
     pagination: {
       hasMore: () => hasMore.value,
       hasEarlier: () => hasEarlier.value,

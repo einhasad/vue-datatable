@@ -427,14 +427,15 @@ When your `loadFn` returns one page per load instead of the whole list, let [`us
 
 ```vue
 <template>
-  <div class="scroll-box">
-    <Grid :data-provider="dataProvider" :columns="columns" />
-    <ScrollPagination :pagination="pagination" :loading="loading || loadingMore" @load-more="loadMore" />
+  <div ref="box" class="scroll-box">
+    <Grid :data-provider="dataProvider" :columns="columns" loader-mode="overlay" sticky-header />
+    <ScrollPagination root="auto" :pagination="pagination" :loading="loading || loadingMore" @load-more="loadMore" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { CallbackDataProvider, Grid, ScrollPagination, useInfiniteScroll, type Column } from '@einhasad-vue/datatable-vue'
+import { ref } from 'vue'
+import { CallbackDataProvider, Grid, ScrollPagination, useInfiniteScroll, useScrollAnchor, type Column } from '@einhasad-vue/datatable-vue'
 import '@einhasad-vue/datatable-vue/style.css'
 
 interface Product { id: number; name: string }
@@ -450,7 +451,15 @@ const provider = new CallbackDataProvider<Product>({
   offsetPaginationFn: () => {}
 })
 
-const { dataProvider, pagination, loading, loadingMore, loadMore } = useInfiniteScroll(provider, { mode: 'offset', pageSize })
+const { dataProvider, items, pagination, loading, loadingMore, loadMore } = useInfiniteScroll(provider, {
+  mode: 'offset',
+  pageSize,
+  silentRefresh: 'loaded-pages',
+  rowKey: (product) => product.id
+})
+
+const box = ref<HTMLElement | null>(null)
+useScrollAnchor(box, { rows: items, resetOn: loading })
 
 const columns: Column<Product>[] = [
   { key: 'id', label: 'ID' },
@@ -459,7 +468,7 @@ const columns: Column<Product>[] = [
 </script>
 
 <style scoped>
-.scroll-box { max-height: 480px; overflow-y: auto; }
+.scroll-box { max-height: 480px; overflow-y: auto; overscroll-behavior: contain; }
 </style>
 ```
 
@@ -467,7 +476,9 @@ const columns: Column<Product>[] = [
 |--------|---------|
 | `mode` | `'offset'`: the composable asks for page 1, 2, 3 through `setOffsetPagination()` of the source provider. `'keyset'`: it passes the cursor of the next page through `setKeysetPagination()`. |
 | `pageSize` | Rows per request. |
-| `bufferSize` | Most rows kept in `items`, and so in the DOM. When more are loaded, the oldest leave from the top and `loadEarlier()` brings them back, without a request. Raised to `pageSize` when smaller. Default: no limit. |
+| `bufferSize` | Most rows kept in `items`, and so in the DOM. When more are loaded, the oldest leave from the top and `loadEarlier()` brings them back, without a request. Raised to `pageSize` when smaller. Default: no limit. Every loaded row stays in memory; a memory bound is not yet supported. |
+| `silentRefresh` | What `dataProvider.refresh({ silent: true })` reads again. `'first-page'` (default): page 1 replaces the list. `'loaded-pages'`: every loaded page is fetched again and the list is replaced at once, see below. |
+| `rowKey` | `(row) => PropertyKey`. When set, a page leaves out the rows whose key is already in the list (offset paging shifts rows into the next page when rows are inserted), and `dropped` counts them. A page that brings only such rows is followed by the next page instead of ending the list. |
 
 | Returns | Meaning |
 |---------|---------|
@@ -480,16 +491,20 @@ const columns: Column<Product>[] = [
 | `loading`, `loadingMore` | The first page is loading / a next page is loading (computeds). |
 | `error`, `retry()` | The failure of the last load (`null` after one that succeeded) and a function that repeats that load. |
 | `skipped` | How many loaded rows above `items` the buffer has dropped (a computed). |
+| `dropped` | How many rows `rowKey` left out as already loaded since the list started over (a computed; always 0 without `rowKey`). |
 | `pagination` | `{ hasMore(), hasEarlier() }` for `<ScrollPagination :pagination>`. |
 
 `loadMore()`, `loadEarlier()`, `reload()` and `retry()` never reject.
 
-- **The Grid drives the first page.** It loads on mount and starts over when the sort or a filter changes; `dataProvider.refresh()` and `reload()` start over too. `dataProvider.refresh({ silent: true })` re-reads the first page in the background and replaces the list with it. It does nothing while a page is loading, and a `loadMore()` that asks for a page while it is out wins: the silent result is dropped and the loaded pages stay.
+- **The Grid drives the first page.** It loads on mount and starts over when the sort or a filter changes; `dataProvider.refresh()` and `reload()` start over too. Use `loader-mode="overlay"` for an infinite list: with the default `'replace'` the loading row replaces every row during a sort or filter change, the box collapses to one row and the scroll position is lost.
+- **Silent refresh.** `dataProvider.refresh({ silent: true })` reads in the background, without `loading`. It does nothing while a page is loading, and a load that starts while it is out (`loadMore()`, a sort, `reload()`) wins: the silent result is dropped.
+  - `silentRefresh: 'first-page'` (default) replaces the list with page 1. A list of several pages becomes one page long, the box shrinks and the sentinel loads pages 2, 3, … again one after another; the rows below the view are gone until then. A failure is not reported: the rows stay and `error` stays `null`.
+  - `silentRefresh: 'loaded-pages'` fetches pages 1 to the last loaded one again and replaces the list in one step, so the box keeps its length and the rows around the view stay. In offset mode the pages are requested in parallel. In keyset mode the cursor of a page comes from the page before, so they are requested one after another from a `null` cursor, and the list ends early when the server has fewer pages now. The window of a `bufferSize` list stays where it was. A failure keeps the rows, sets `error` (and the Grid's `#error`), and `loadMore()` waits for `retry()`, which runs the refresh again. With `rowKey`, a row that moved from one page into the next is kept once.
 - **Rows stay while more load.** During `loadMore()` the Grid is not loading (`dataProvider.isLoading()` is `false`), so no loading row replaces the list; show `loadingMore` yourself or pass it to `ScrollPagination`.
 - **`mode: 'offset'`** needs offset pagination on the source provider (`offsetPaginationFn` for `CallbackDataProvider`). The list ends at the last page when the provider knows the total (`pagination.totalItems` or `totalPages` from `loadFn`; `ArrayDataProvider` and `ElasticSearchDataProvider` know it), otherwise when a page has fewer than `pageSize` rows.
 - **`mode: 'keyset'`** needs keyset pagination (`keysetPaginationFn`). `loadFn` returns one page, the rows after `keyset.cursor` or the first page for `null`, and the next position as `keyset: { cursor, hasNextPage }`. A provider that stores the cursor with `setKeysetPagination()` during the load works too.
 - **Failures.** A failed page keeps the rows and sets `error`. `loadMore()` then waits for `retry()`, so a sentinel that is still in view does not repeat a failing request. The Grid's `#error` slot shows the same error, and its `retry` does what `retry()` of the composable does: it asks for the failed page again and keeps the loaded rows, or starts over when it was the first page that failed.
-- **`bufferSize` and the scroll position.** When rows leave from the top, the browser may move the rows in view. Compare `skipped` before and after `loadMore()` / `loadEarlier()` and correct `scrollTop` by that many row heights; the Infinite Scroll example on the demo site does this.
+- **`bufferSize` and the scroll position.** When rows leave from the top (`bufferSize`), come back (`loadEarlier()`) or are replaced (a silent refresh), the rows in view can jump. Chrome and Firefox keep them in place themselves with CSS scroll anchoring (`overflow-anchor`); Safari does not support it. `useScrollAnchor` does the same in every browser, see [Keeping the scroll position](#keeping-the-scroll-position).
 - **A `loadFn` that reads the list.** When the source's `loadFn` uses what `useInfiniteScroll` returned (`list.items.value`, to hand back the row objects it already has, say), TypeScript cannot infer either of the two: `list` gets its type from `source` and `source` from its `loadFn` (TS7022 and TS7023; `vue-tsc` may stop with "Debug Failure" instead). Give the list its type: `const list: UseInfiniteScrollReturn<Row> = useInfiniteScroll(source, { mode: 'keyset', pageSize })`.
 - **Hands off the source provider.** The composable sets its page or cursor before every load; do not call `load()`, `setOffsetPagination()` or `setKeysetPagination()` on it yourself. Sort, filters and the state provider are shared: `dataProvider.getStateProvider()` is the source provider's.
 - The returned `dataProvider` reports keyset pagination (`{ cursor: null, pageSize, hasNextPage }`) and no numbered pages, so the Grid's `#pagination` slot renders and its `hasMore` and `loadMore` work; `setOffsetPagination()` and `setKeysetPagination()` on it throw. `dataProvider.setRows(rows)` replaces the rows of `items` and keeps the rows the buffer holds outside them.
@@ -532,7 +547,35 @@ const columns: Column<Product>[] = [
 </script>
 ```
 
-`ScrollPagination` watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size) and asks for the next page when it comes into view. Props: `pagination: { hasMore(): boolean; hasEarlier?(): boolean } | null`, `loading?: boolean`, `position?: 'top' | 'bottom'`. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`. While `loading` is true it does not emit, and it checks the sentinel again when `loading` turns false, so pass it every load that should hold it back (`loading || loadingMore`).
+`ScrollPagination` watches a sentinel element with `IntersectionObserver` (import `@einhasad-vue/datatable-vue/style.css` for the sentinel's size) and asks for the next page when it comes into view. Emits `loadMore` (bottom) and `loadEarlier` (top). Slots: `#loading-text`, `#end-text`. While `loading` is true it does not emit, and it checks the sentinel again when `loading` turns false, so pass it every load that should hold it back (`loading || loadingMore`). Its status element is a polite live region (`role="status"`), so "Loading more..." is announced.
+
+| Prop | Type | Default | Meaning |
+|------|------|---------|---------|
+| `pagination` | `{ hasMore(): boolean; hasEarlier?(): boolean } \| null` | required | What is left to load. |
+| `loading` | `boolean` | `false` | Holds the sentinel back. |
+| `position` | `'top' \| 'bottom'` | `'bottom'` | Bottom asks for `loadMore`, top for `loadEarlier`. |
+| `root` | `HTMLElement \| 'auto' \| null` | `null` | What the sentinel is observed against. `null`: the viewport. `'auto'`: the nearest ancestor whose `overflow-y` is `auto`, `scroll` or `overlay` (the viewport when there is none), looked up when the sentinel appears. Or the scroll box element itself. |
+| `rootMargin` | `string` | `'100px'` | How far ahead of the root's edge the sentinel counts as in view, in `IntersectionObserver` `rootMargin` syntax. |
+
+Inside a scroll box pass `root="auto"` (or the box): with the default `null` the margin extends the viewport, not the box, so the sentinel is reported only once it is visible in the box and the next page starts loading with no lead. The default stays `null` because `'auto'` can pick the wrong element: an ancestor with only `overflow-x: auto` computes `overflow-y: auto` too, and if it does not scroll vertically and is taller than the screen, the sentinel counts as in view while it is off screen and every page loads at once.
+
+### Keeping the scroll position
+
+`useScrollAnchor(box, options)` keeps the first row in view where it is when the rows of a scroll box change. It reads the row and its distance from the top of the box before the DOM updates and scrolls the box back to it after, by the row's `data-row-key` (every `GridTable` row has one), so rows of different heights are fine.
+
+```ts
+const box = ref<HTMLElement | null>(null)
+const { items, loading } = list
+useScrollAnchor(box, { rows: items, resetOn: loading })
+```
+
+| Option | Meaning |
+|--------|---------|
+| `rows` | What the box shows, usually `items` of `useInfiniteScroll`. Every change is anchored: a `bufferSize` trim, `loadEarlier()`, a silent refresh. |
+| `resetOn` | Scrolls the box to the top when it turns true and leaves the next change of `rows` unanchored. Pass `loading` of `useInfiniteScroll`, so a sort, a filter or `reload()` starts at the top. |
+| `rowSelector` | Elements that count as rows. Default `'[data-row-key]'`. |
+
+It returns `{ capture(), restore(anchor), scrollToTop() }` for changes you anchor yourself. It touches the DOM only in those functions and in watchers, so it is safe during SSR; `capture()` returns `null` while there is no box. A row that is gone after the change (it was trimmed, or a refresh removed it) is not restored, and the browser's own scroll anchoring, where there is one, decides.
 
 ## State providers
 
@@ -641,6 +684,7 @@ Implement the `StateProvider` interface (`getValue`, `setValue`, `deleteValue`, 
 | `rowStateProvider` | `RowStateProvider` | new `InMemoryRowStateProvider` per Grid | Store for per-row flags such as `expanded`. |
 | `filterComponents` | `Record<string, Component>` | | Your own inputs for the default filter row, keyed by `column.filter.type`, see [Custom filter components](#custom-filter-components). |
 | `rowDataQa` | `'index' \| 'key'` | `'index'` | What the row's `data-qa` is built from: `row-<position>` or `row-<rowKey>` (`row-index-<position>` for a row without a key), see [Test hooks](#test-hooks). |
+| `stickyHeader` | `boolean` | `false` | Keeps the header and filter rows at the top of the scroll box the grid is in (`thead { position: sticky }`, offset with `--grid-sticky-header-top`). The table wrapper then stops scrolling sideways itself, so a wide table scrolls sideways with the box. |
 
 ### Events
 
@@ -1177,6 +1221,7 @@ it('keeps the status filter in the URL and loads more on scroll', async () => {
 | `createMockRouter(initialQuery?, initialHash?)` | A `RouterLike` for `QueryParamsStateProvider` and `HashStateProvider`. `replace()` applies the location to `currentRoute` at once and adds it to `router.replaced`. Assign `router.currentRoute.value` to act as a navigation from outside, such as the browser's back button. Wrap `router.replace` with your runner's spy when you need call assertions. |
 | `installIntersectionObserverMock()` | Replaces the global `IntersectionObserver` with one that only `triggerIntersection()` drives. Call it before you mount; the function it returns puts the previous one back. |
 | `triggerIntersection(target, isIntersecting = true)` | Tells the observers of `target`, and of every observed element inside it, that it entered or left the viewport. `triggerIntersection(wrapper.element)` brings the sentinel of a `ScrollPagination` into view. Returns how many observed elements were notified. |
+| `intersectionObserversOf(target)` | The observers that watch `target` or an element inside it. Read `root` and `rootMargin` of one to check what a `ScrollPagination` is observed against: `expect(intersectionObserversOf(wrapper.element)[0].root).toBe(box)`. |
 | `resetIntersectionObservers()` | Forgets the observers created so far, for example in `afterEach`. |
 | `waitForGridLoaded(root = document, { timeout = 1000 })` | Resolves when every Grid in `root` has finished a load and is not loading: `data-loaded="true"` without `aria-busy="true"`. It waits one Vue tick first, so a load that a filter or sort change has just started counts. A load that failed counts as finished. Rejects with an error when that has not happened after `timeout` milliseconds, or when `root` holds no Grid by then. |
 
@@ -1184,7 +1229,7 @@ it('keeps the status filter in the URL and loads more on scroll', async () => {
 
 ## API surface
 
-Everything below is exported from `@einhasad-vue/datatable-vue`. The [test helpers](#test-helpers) (`createMockRouter`, `installIntersectionObserverMock`, `triggerIntersection`, `resetIntersectionObservers`, `waitForGridLoaded` and the types `MockRouter`, `WaitForGridLoadedOptions`) come from `@einhasad-vue/datatable-vue/testing`.
+Everything below is exported from `@einhasad-vue/datatable-vue`. The [test helpers](#test-helpers) (`createMockRouter`, `installIntersectionObserverMock`, `triggerIntersection`, `intersectionObserversOf`, `resetIntersectionObservers`, `waitForGridLoaded` and the types `MockRouter`, `WaitForGridLoadedOptions`) come from `@einhasad-vue/datatable-vue/testing`.
 
 | Group | Exports |
 |-------|---------|
@@ -1192,11 +1237,11 @@ Everything below is exported from `@einhasad-vue/datatable-vue`. The [test helpe
 | Data providers | `ArrayDataProvider`, `CallbackDataProvider`, `ElasticSearchDataProvider`, `DefaultElasticResponseAdapter` |
 | State providers | `InMemoryStateProvider`, `QueryParamsStateProvider`, `LocalStorageStateProvider`, `HashStateProvider` |
 | Row state | `InMemoryRowStateProvider`, `rowStateInjectionKey` |
-| Composables | `useFilterField`, `useRowState`, `useRowSelection`, `useInfiniteScroll` |
+| Composables | `useFilterField`, `useRowState`, `useRowSelection`, `useInfiniteScroll`, `useScrollAnchor` |
 | Column factories | `selectionColumn` |
 | Injection helpers | `provideGridDataProvider`, `useGridDataProvider`, `provideGridState`, `useGridState` |
 | Utilities | `toQueryParams`, `getCellValue`, `getColumnLabel`, `shouldShowColumn`, `shouldShowCell`, `getCellComponent`, `getCellOptions`, `getRowOptions`, `getFooterContent`, `getFooterComponent`, `getFooterOptions`, `getColumnKey`, `buildAttributes`, `mergeClasses`, `normalizeStyle` |
-| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticResponseAdapterFn`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `ElasticClauseFn`, `ElasticCompositePagination`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
+| Types | `DataProvider`, `DataProviderConfig`, `LoadOptions`, `LoadResult`, `RefreshOptions`, `SortState`, `SortOrder`, `RouterLike`, `RouteLocation`, `Column`, `ComponentOptions`, `Filter`, `FilterComponentProps`, `FilterComponents`, `RowOptions`, `PaginationInfo`, `KeysetPaginationState`, `KeysetPosition`, `OffsetPaginationState`, `RowKey`, `RowStateProvider`, `RowStateScoped`, `RowContext`, `StateProvider`, `ReactiveState`, `ArrayDataProviderConfig`, `CallbackDataProviderConfig`, `CallbackLoadFn`, `CallbackSortFn`, `CallbackKeysetPaginationFn`, `CallbackOffsetPaginationFn`, `CallbackResponseAdapter`, `CallbackDedupe`, `ToQueryParamsOptions`, `QuerySortFormat`, `QuerySort`, `ElasticsearchDataProviderConfig`, `ElasticResponseAdapter`, `ElasticResponseAdapterFn`, `ElasticQuery`, `ElasticResponse`, `ElasticHttpClient`, `ElasticClauseFn`, `ElasticCompositePagination`, `FilterValue`, `QueryParamsStateProviderConfig`, `LocalStorageStateProviderConfig`, `HashStateProviderConfig`, `UseFilterFieldOptions`, `UseFilterFieldReturn`, `UseMultipleFilterFieldOptions`, `UseMultipleFilterFieldReturn`, `UseRowStateOptions`, `UseRowStateReturn`, `UseRowSelectionOptions`, `UseRowSelectionReturn`, `UseInfiniteScrollOptions`, `UseInfiniteScrollReturn`, `ScrollAnchor`, `UseScrollAnchorOptions`, `UseScrollAnchorReturn`, `SelectionColumnOptions`, `ScrollPaginationInfo` |
 
 Building blocks for custom layouts:
 
@@ -1279,6 +1324,7 @@ Optional, not declared (the default styles fall back to the value shown; themes 
 | `--grid-chevron-hover-bg` | `rgba(0, 0, 0, 0.06)` | Expand chevron background on hover |
 | `--grid-chevron-focus-color` | `#3b82f6` | Expand chevron focus outline |
 | `--grid-depth-indent` | `1.25rem` | Indent per tree level before the chevron (set inline by the chevron) |
+| `--grid-sticky-header-top` | `0` | Where the header sticks with `stickyHeader`, for a box with its own toolbar on top |
 
 Changed defaults, for accessibility: `--grid-focus-shadow-color` is now a solid `#1677ff` used for visible focus outlines (was the faint `rgba(24, 144, 255, 0.1)` glow), and `--grid-empty-color` is `#767676` for 4.5:1 text contrast (was `#999`). Override them on `.grid` to restore the old look.
 
