@@ -420,6 +420,12 @@
                 <td><code>'index'</code></td>
                 <td>Test hook of a row: <code>data-qa="row-&lt;position&gt;"</code> or, with <code>'key'</code>, <code>data-qa="row-&lt;rowKey&gt;"</code> (<code>row-index-&lt;position&gt;</code> for a row without a key). Cells carry <code>data-column-key</code>, sort buttons <code>data-qa="sort-&lt;field&gt;"</code>.</td>
               </tr>
+              <tr>
+                <td><code>stickyHeader</code></td>
+                <td><code>boolean</code></td>
+                <td><code>false</code></td>
+                <td>Keeps the header and filter rows at the top of the scroll box the grid is in. The table wrapper stops scrolling sideways, so a wide table scrolls with the box. Offset it with <code>--grid-sticky-header-top</code>.</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -918,7 +924,10 @@ await dataProvider.refresh()</code></pre>
         <p>
           <code>useInfiniteScroll(provider, { mode: 'offset', pageSize: 50, bufferSize: 100 })</code> accumulates
           the pages a <code>CallbackDataProvider</code> serves from 10,000 rows and keeps at most 100 of them in
-          the DOM; scrolling back up brings the earlier rows back. Search and sort (the select or the column
+          the DOM; scrolling back up brings the earlier rows back. <code>useScrollAnchor</code> keeps the first
+          visible row in place when rows leave or come back at the top, and scrolls the box up when the list starts
+          over; <code>root="auto"</code> makes the sentinel prefetch 100px ahead inside the box, and
+          <code>sticky-header</code> keeps the column headers in view. Search and sort (the select or the column
           headers) run on the whole dataset, start the list over and persist in the URL via
           <code>QueryParamsStateProvider</code>. Scroll down to load more — no button needed.
         </p>

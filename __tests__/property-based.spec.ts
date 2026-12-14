@@ -626,3 +626,53 @@ describe('InMemoryStateProvider (property-based)', () => {
     )
   })
 })
+
+// ─── useInfiniteScroll rowKey dedup ─────────────────────────────────────────
+
+describe('useInfiniteScroll rowKey dedup in offset mode (property-based)', () => {
+  it('rows inserted between pages never show twice, and no row that was there at the start is skipped', async () => {
+    const { useInfiniteScroll } = await import('../src/composables/useInfiniteScroll')
+    const { CallbackDataProvider } = await import('../src/providers/CallbackDataProvider')
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 0, max: 60 }),
+        fc.integer({ min: 1, max: 12 }),
+        fc.array(fc.array(fc.nat(), { maxLength: 15 }), { maxLength: 12 }),
+        async (initialCount, pageSize, insertsBeforeEachPage) => {
+          const original = Array.from({ length: initialCount }, (_, index) => ({ id: index + 1 }))
+          let serverRows = [...original]
+          let nextId = 1000
+          let rowsServed = 0
+          const provider = new CallbackDataProvider<{ id: number }>({
+            loadFn: (_options, _keyset, offset) => {
+              const page = offset?.page ?? 1
+              const items = serverRows.slice((page - 1) * pageSize, page * pageSize)
+              rowsServed += items.length
+              return Promise.resolve({ items, pagination: { totalItems: serverRows.length } })
+            },
+            offsetPaginationFn: () => {}
+          })
+          const scroll = useInfiniteScroll(provider, { mode: 'offset', pageSize, rowKey: row => row.id })
+
+          await scroll.reload()
+          for (let step = 0; scroll.hasMore.value && step < 200; step++) {
+            for (const position of insertsBeforeEachPage[step] ?? []) {
+              const at = position % (serverRows.length + 1)
+              serverRows = [...serverRows.slice(0, at), { id: nextId++ }, ...serverRows.slice(at)]
+            }
+            const loadedKeys = new Set(scroll.items.value.map(row => row.id))
+            await scroll.loadMore()
+            expect(scroll.items.value.slice(loadedKeys.size).every(row => !loadedKeys.has(row.id))).toBe(true)
+          }
+
+          const shownIds = scroll.items.value.map(row => row.id)
+          expect(scroll.hasMore.value).toBe(false)
+          expect(new Set(shownIds).size).toBe(shownIds.length)
+          expect(original.every(row => shownIds.includes(row.id))).toBe(true)
+          expect(scroll.dropped.value).toBe(rowsServed - shownIds.length)
+        }
+      ),
+      { numRuns: 200 }
+    )
+  })
+})

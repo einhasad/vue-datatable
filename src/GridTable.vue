@@ -1,7 +1,7 @@
 <template>
   <div
     class="grid-table-wrapper"
-    :class="{ 'grid-table-wrapper--overlay': loaderMode === 'overlay' }"
+    :class="{ 'grid-table-wrapper--overlay': loaderMode === 'overlay', 'grid-table-wrapper--sticky-header': stickyHeader }"
   >
     <table class="grid-table">
       <thead>
@@ -235,6 +235,7 @@ const props = withDefaults(defineProps<{
   rowStateProvider?: RowStateProvider
   filterComponents?: FilterComponents
   rowDataQa?: 'index' | 'key'
+  stickyHeader?: boolean
 }>(), {
   loading: false,
   loaded: true,
@@ -244,7 +245,8 @@ const props = withDefaults(defineProps<{
   emptyText: 'No results found',
   loadingText: 'Loading...',
   rowKeyField: 'id',
-  rowDataQa: 'index'
+  rowDataQa: 'index',
+  stickyHeader: false
 })
 
 const emit = defineEmits<{

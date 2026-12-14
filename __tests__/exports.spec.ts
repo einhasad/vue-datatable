@@ -43,6 +43,7 @@ const runtimeExports = [
   'useGridDataProvider',
   'useGridState',
   'useInfiniteScroll',
+  'useScrollAnchor',
   'useRowState'
 ]
 

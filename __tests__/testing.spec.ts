@@ -6,6 +6,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import {
   createMockRouter,
   installIntersectionObserverMock,
+  intersectionObserversOf,
   resetIntersectionObservers,
   triggerIntersection,
   waitForGridLoaded
@@ -202,6 +203,30 @@ describe('testing: IntersectionObserver mock', () => {
 
     expect(triggerIntersection(element)).toBe(0)
     expect(callback).not.toHaveBeenCalled()
+  })
+
+  it('records the root and rootMargin it was created with', () => {
+    uninstall = installIntersectionObserverMock()
+    const root = document.createElement('div')
+
+    const observer = new IntersectionObserver(vi.fn(), { root, rootMargin: '50px' })
+
+    expect(observer.root).toBe(root)
+    expect(observer.rootMargin).toBe('50px')
+    expect(new IntersectionObserver(vi.fn()).root).toBeNull()
+  })
+
+  it('intersectionObserversOf finds the observers of an element or of elements inside it', () => {
+    uninstall = installIntersectionObserverMock()
+    const first = observed(vi.fn())
+    const second = observed(vi.fn())
+    const parent = document.createElement('section')
+    parent.appendChild(first.element)
+    second.observer.disconnect()
+
+    expect(intersectionObserversOf(first.element)).toEqual([first.observer])
+    expect(intersectionObserversOf(parent)).toEqual([first.observer])
+    expect(intersectionObserversOf(second.element)).toEqual([])
   })
 
   it('puts the previous IntersectionObserver back', () => {

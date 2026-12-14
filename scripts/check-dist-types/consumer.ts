@@ -11,6 +11,7 @@ import {
   useGridDataProvider,
   useGridState,
   useInfiniteScroll,
+  useScrollAnchor,
   type CallbackDataProviderConfig,
   type CallbackLoadFn,
   type Column,
@@ -22,11 +23,13 @@ import {
   type ElasticsearchDataProviderConfig,
   type FilterValue,
   type StateProvider,
+  type ScrollAnchor,
   type UseInfiniteScrollReturn
 } from '@einhasad-vue/datatable-vue'
 import {
   createMockRouter,
   installIntersectionObserverMock,
+  intersectionObserversOf,
   resetIntersectionObservers,
   triggerIntersection,
   waitForGridLoaded,
@@ -205,6 +208,25 @@ export const providerWithOwnRetry: DataProvider<Repo> = Object.assign(new ArrayD
   retry: (): Promise<void> => Promise.resolve()
 })
 
+const dedupedScroll = useInfiniteScroll(provider, {
+  mode: 'offset',
+  pageSize: 20,
+  silentRefresh: 'loaded-pages',
+  rowKey: (repo) => repo.id
+})
+
+export const droppedRows: number = dedupedScroll.dropped.value
+
+// @ts-expect-error rowKey receives the row type
+export const wrongRowKey = useInfiniteScroll(provider, { mode: 'offset', pageSize: 20, rowKey: (repo) => repo.missing })
+
+// @ts-expect-error silentRefresh has two values
+export const wrongSilentRefresh = useInfiniteScroll(provider, { mode: 'offset', pageSize: 20, silentRefresh: 'all' })
+
+const scrollAnchor = useScrollAnchor(() => document.querySelector<HTMLElement>('.box'), { rows: dedupedScroll.items, resetOn: dedupedScroll.loading })
+
+export const capturedAnchor: ScrollAnchor | null = scrollAnchor.capture()
+
 // @ts-expect-error mode is required
 export const scrollWithoutMode = useInfiniteScroll(provider, { pageSize: 20 })
 
@@ -280,6 +302,8 @@ export const replacedLocations: number = mockRouter.replaced.length
 export const restoreIntersectionObserver: () => void = installIntersectionObserverMock()
 
 export const notifiedElements: number = triggerIntersection(document.body, false)
+
+export const observedRoots: (Element | Document | null)[] = intersectionObserversOf(document.body).map(observer => observer.root)
 
 resetIntersectionObservers()
 
