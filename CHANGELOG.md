@@ -10,6 +10,8 @@ Before 1.0, a behaviour change bumps the minor version and a fix bumps the patch
 
 ## [0.7.0] - 2026-12-14
 
+## [0.7.0] - 2026-12-14
+
 ### Added
 - `ScrollPagination` props `root` (`HTMLElement | 'auto' | null`, default `null`) and `rootMargin` (default `'100px'`). Inside a scroll box the 100px prefetch had no effect, because the margin extended the viewport, not the box: the next page started loading only when the sentinel was already visible. Pass `root="auto"` (the nearest ancestor with `overflow-y: auto | scroll | overlay`) or the box element. The default is unchanged.
 - `useInfiniteScroll` option `silentRefresh: 'first-page' | 'loaded-pages'`. With `'loaded-pages'`, `dataProvider.refresh({ silent: true })` fetches every loaded page again (in parallel in offset mode, one after another in keyset mode) and replaces the list at once; a failure keeps the rows, sets `error` and waits for `retry()`, and the refresh is dropped when a newer load starts. The default `'first-page'` behaves as before.
